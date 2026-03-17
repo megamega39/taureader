@@ -1,0 +1,89 @@
+.navigationBar {
+  display: flex;
+  align-items: center;
+  background: var(--bg-toolbar);
+  padding: 8px 12px;
+  user-select: none;
+}
+
+.navGroup {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.itemWithMenu {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+
+.itemWithMenu:hover {
+  background: var(--bg-hover);
+  border-color: var(--border-light);
+}
+
+.navBtn {
+  background: transparent;
+  border: 1px solid transparent;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  cursor: pointer;
+  border-radius: 4px;
+  color: var(--text-main);
+  font-size: 13px;
+}
+
+.navBtn:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.navBtn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.navBtnText {
+  font-weight: 500;
+}
+
+.navBtnHintText {
+  color: var(--text-muted);
+}
+
+.dropdownBtn {
+  background: transparent;
+  border: none;
+  border-left: 1px solid transparent;
+  width: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.itemWithMenu:hover .dropdownBtn {
+  border-left-color: var(--border-light);
+}
+
+.dropdownBtn:hover {
+  color: var(--text-main);
+}
+
+.active {
+  background-color: var(--bg-selected) !important;
+  color: var(--win-accent) !important;
+}
+
+.sep {
+  width: 1px;
+  height: 28px;
+  background: var(--border-main);
+  margin: 0 8px;
+  align-self: center;
+}

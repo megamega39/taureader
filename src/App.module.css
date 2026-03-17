@@ -1,0 +1,123 @@
+:global(html),
+:global(body),
+:global(#root) {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  height: 100%;
+  width: 100%;
+}
+
+/* Base app background */
+:global(body) {
+  background: var(--bg-main) !important;
+}
+
+/* Fullscreen specific background */
+:global(.is-fullscreen) :global(body) {
+  background: black !important;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100% !important;
+  width: 100% !important;
+  background: var(--bg-main);
+  overflow: hidden;
+}
+
+.appHeaderArea {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.appContent {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.appLeft {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--border-main);
+  min-width: 0;
+  background: var(--bg-tree);
+}
+
+.appLeftPanes {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.appFolderPane {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.appFilePane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.appRight {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  background: #2a2a2a;
+}
+
+.fullscreenRoot {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 999999;
+  background: black !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: stretch !important;
+  overflow: hidden !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.appPreviewFullscreen {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 99999;
+  background: black !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+.appPreviewFullscreen .appRight {
+  border: none !important;
+  background: black !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 99999;
+  margin: 0 !important;
+  padding: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}

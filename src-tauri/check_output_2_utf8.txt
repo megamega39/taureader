@@ -1,0 +1,27 @@
+﻿cargo :     Checking taureader v0.1.0 (S:\myproject\taureader\src-tauri)
+発生場所 行:1 文字:1
++ cargo check > check_output_2.txt 2>&1 | Get-Content check_output_2.tx ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Checking ta...ader\src-tauri):String) [] 
+   , RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+error[E0425]: cannot find value `path_hash` in this scope
+   --> src\thumbnails.rs:130:84
+    |
+130 |         let temp_dir = std::env::temp_dir().join(format!("taureader_rar_thumb_{}", p
+ath_hash));
+    |                                                                                    ^
+^^^^^^^^ not found in this scope
+
+error[E0609]: no field `entries` on type `rar::Archive`
+  --> src\archive.rs:55:23
+   |
+55 |     for e in &archive.entries {
+   |                       ^^^^^^^ unknown field
+   |
+   = note: available fields are: `version`, `details`, `files`, `quick_open`, `end`
+
+Some errors have detailed explanations: E0425, E0609.
+For more information about an error, try `rustc --explain E0425`.
+error: could not compile `taureader` (lib) due to 2 previous errors

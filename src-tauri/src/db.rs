@@ -1,0 +1,110 @@
+use rusqlite::{Connection, Result};
+use tauri::Manager;
+
+pub fn init_db<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<Connection> {
+    let app_dir = app
+        .path()
+        .app_data_dir()
+        .expect("Failed to get app data dir");
+    std::fs::create_dir_all(&app_dir).expect("Failed to create app data dir");
+
+    let db_path = app_dir.join("taureader.db");
+    let conn = Connection::open(db_path)?;
+
+    // Enable WAL mode for better concurrency
+    let _ = conn.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()));
+    let _ = conn.query_row("PRAGMA synchronous = NORMAL", [], |_| Ok(()));
+
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS file_index (
+            id INTEGER PRIMARY KEY,
+            path TEXT NOT NULL UNIQUE,
+            name TEXT NOT NULL,
+            parent_path TEXT NOT NULL,
+            is_dir BOOLEAN NOT NULL,
+            size INTEGER,
+            mtime INTEGER,
+            type TEXT
+        )",
+        [],
+    )?;
+
+    // Add index for fast navigation
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_file_index_parent_path ON file_index (parent_path)",
+        [],
+    )?;
+
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS history (
+            id INTEGER PRIMARY KEY,
+            path TEXT NOT NULL,
+            last_accessed INTEGER NOT NULL
+        )",
+        [],
+    )?;
+
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS archive_meta (
+            path TEXT PRIMARY KEY,
+            entries_json TEXT NOT NULL,
+            mtime INTEGER NOT NULL,
+            last_accessed INTEGER NOT NULL DEFAULT 0
+        )",
+        [],
+    )?;
+
+    // Ensure last_accessed exist in case of upgrade
+    let _ = conn.execute(
+        "ALTER TABLE archive_meta ADD COLUMN last_accessed INTEGER NOT NULL DEFAULT 0",
+        [],
+    );
+
+    Ok(conn)
+}
+
+pub fn get_cached_archive_entries(conn: &Connection, path: &str) -> Result<Option<(String, i64)>> {
+    let now = chrono::Utc::now().timestamp();
+
+    // Update last_accessed on hit
+    let _ = conn.execute(
+        "UPDATE archive_meta SET last_accessed = ? WHERE path = ?",
+        rusqlite::params![now, path],
+    );
+
+    let mut stmt =
+        conn.prepare_cached("SELECT entries_json, mtime FROM archive_meta WHERE path = ?")?;
+    let mut rows = stmt.query([path])?;
+
+    if let Some(row) = rows.next()? {
+        let json: String = row.get(0)?;
+        let mtime: i64 = row.get(1)?;
+        Ok(Some((json, mtime)))
+    } else {
+        Ok(None)
+    }
+}
+
+pub fn set_cached_archive_entries(
+    conn: &Connection,
+    path: &str,
+    entries_json: &str,
+    mtime: i64,
+) -> Result<()> {
+    let now = chrono::Utc::now().timestamp();
+
+    conn.execute(
+        "INSERT OR REPLACE INTO archive_meta (path, entries_json, mtime, last_accessed) VALUES (?, ?, ?, ?)",
+        rusqlite::params![path, entries_json, mtime, now],
+    )?;
+
+    // Prune to 2000 entries (LRU)
+    let _ = conn.execute(
+        "DELETE FROM archive_meta WHERE path NOT IN (
+            SELECT path FROM archive_meta ORDER BY last_accessed DESC LIMIT 2000
+        )",
+        [],
+    );
+
+    Ok(())
+}
