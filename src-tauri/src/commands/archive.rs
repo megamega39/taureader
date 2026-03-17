@@ -1,0 +1,133 @@
+use crate::{archive, archive_cache, error::Result, protocol, types::FileInfo};
+use tauri::{AppHandle, Manager};
+
+#[tauri::command]
+pub async fn list_entries(app: AppHandle, path: String) -> Result<Vec<FileInfo>> {
+    if path == "pc" {
+        return super::fs::get_drives().await;
+    }
+
+    if let Some((archive_path_str, inner_part)) = protocol::get_archive_parts(&path) {
+        let mut current_inner = inner_part
+            .replace('\\', "/")
+            .trim_start_matches('/')
+            .to_string();
+
+        let cache = app.state::<std::sync::Arc<archive_cache::ArchiveCache>>();
+        let entries = archive::get_archive_entries(&app, archive_path_str, cache.as_ref())?;
+
+        if cache.get_extraction_path(archive_path_str).is_none() {
+            let app_clone = app.clone();
+            let archive_path_clone = archive_path_str.to_string();
+            tauri::async_runtime::spawn(async move {
+                let _ = background_full_extract(app_clone, archive_path_clone).await;
+            });
+        }
+
+        let mut filtered = Vec::new();
+        let mut dive_count = 0;
+        const MAX_DIVE: i32 = 10;
+
+        loop {
+            filtered.clear();
+            let mut seen_dirs = std::collections::HashSet::new();
+
+            for entry in &entries {
+                let entry_name = entry
+                    .name
+                    .replace('\\', "/")
+                    .trim_start_matches('/')
+                    .to_string();
+                if entry_name.starts_with(&current_inner) && entry_name != current_inner {
+                    let relative = &entry_name[current_inner.len()..].trim_start_matches('/');
+                    if relative.is_empty() {
+                        continue;
+                    }
+
+                    let mut path_parts = relative.split('/');
+                    if let Some(first) = path_parts.next() {
+                        if first.is_empty() {
+                            continue;
+                        }
+
+                        let is_dir = entry.is_dir || path_parts.next().is_some();
+                        let sub_vpath = if current_inner.is_empty() {
+                            first.to_string()
+                        } else {
+                            format!("{}/{}", current_inner, first)
+                        };
+                        let full_vpath = format!("{}!{}", archive_path_str, sub_vpath);
+
+                        if is_dir {
+                            if !seen_dirs.contains(first) {
+                                filtered.push(FileInfo {
+                                    path: full_vpath,
+                                    name: first.to_string(),
+                                    is_dir: true,
+                                    size: 0,
+                                    mtime: 0,
+                                });
+                                seen_dirs.insert(first.to_string());
+                            }
+                        } else {
+                            if !protocol::is_supported_content(&entry.name) {
+                                continue;
+                            }
+                            filtered.push(FileInfo {
+                                path: full_vpath,
+                                name: first.to_string(),
+                                is_dir: false,
+                                size: entry.size,
+                                mtime: 0,
+                            });
+                        }
+                    }
+                }
+            }
+
+            if filtered.len() == 1 && filtered[0].is_dir && dive_count < MAX_DIVE {
+                if let Some((_, r)) = protocol::get_archive_parts(&filtered[0].path) {
+                    current_inner = r.to_string();
+                } else {
+                    break;
+                }
+                dive_count += 1;
+                continue;
+            }
+            break;
+        }
+
+        return Ok(filtered);
+    }
+
+    let result = super::fs::list_directory_live(path.clone()).await?;
+    let app_clone = app.clone();
+    let result_clone = result.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = super::media::start_prefetch(app_clone, result_clone).await;
+    });
+    Ok(result)
+}
+
+pub async fn background_full_extract(app: AppHandle, archive_path: String) -> Result<()> {
+    let app_dir = app
+        .path()
+        .app_data_dir()
+        .expect("Failed to get app data dir");
+    let temp_base = app_dir.join("temp_archives");
+    let archive_hash = format!("{:x}", md5::compute(archive_path.as_bytes()));
+    let temp_root = temp_base.join(archive_hash);
+
+    let cache = app.state::<std::sync::Arc<archive_cache::ArchiveCache>>();
+
+    if temp_root.exists() {
+        cache.set_temp_root(archive_path.clone(), temp_root.clone());
+        return Ok(());
+    }
+
+    std::fs::create_dir_all(&temp_root)?;
+    cache.set_temp_root(archive_path.clone(), temp_root.clone());
+
+    archive::full_extract_to_temp(&archive_path, &temp_root)?;
+    Ok(())
+}

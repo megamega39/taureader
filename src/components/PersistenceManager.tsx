@@ -20,7 +20,7 @@ export function PersistenceManager() {
   const viewerHydrated = useAppStore((s) => s.isHydrated);
   const layoutHydrated = useLayoutStore((s) => s.isHydrated);
   const settingsHydrated = useSettingsStore((s) => s.isHydrated);
-  
+
   const viewerRestoring = useAppStore((s) => s.isRestoring);
   const layoutRestoring = useLayoutStore((s) => s.isRestoring);
 
@@ -119,6 +119,7 @@ export function PersistenceManager() {
   const selectedPath = useMediaStore((s) => s.selectedPath);
   const favorites = useFavoriteStore((s) => s.favorites);
   const expandedPaths = useTreeStore((s) => s.expandedPaths);
+  const treeChildren = useTreeStore((s) => s.treeChildren);
 
   useEffect(() => {
     if (!viewerHydrated || viewerRestoring) return;
@@ -126,7 +127,7 @@ export function PersistenceManager() {
       saveViewerToStorage();
     }, 500);
     return () => clearTimeout(timer);
-  }, [viewerHydrated, viewerRestoring, currentPath, selectedPath, history, historyIndex, favorites, expandedPaths]);
+  }, [viewerHydrated, viewerRestoring, currentPath, selectedPath, history, historyIndex, favorites, expandedPaths, treeChildren]);
 
   return null; // Side-effect only component
 }
