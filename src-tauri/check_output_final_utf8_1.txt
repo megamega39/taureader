@@ -1,0 +1,28 @@
+﻿cargo :     Checking taureader v0.1.0 (S:\myproject\taureader\src-tauri)
+発生場所 行:1 文字:1
++ cargo check > check_output_final.txt 2>&1 | Get-Content check_output_ ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Checking ta...ader\src-tauri):String) [] 
+   , RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+error[E0609]: no field `filename` on type `&rar::file_block::FileBlock`
+  --> src\archive.rs:57:21
+   |
+57 |             name: e.filename.clone(),
+   |                     ^^^^^^^^ unknown field
+   |
+   = note: available fields are: `head`, `flags`, `unpacked_size`, `attributes`, `mtime` .
+.. and 6 others
+
+error[E0609]: no field `is_directory` on type `&rar::file_block::FileBlock`
+  --> src\archive.rs:58:23
+   |
+58 |             is_dir: e.is_directory,
+   |                       ^^^^^^^^^^^^ unknown field
+   |
+   = note: available fields are: `head`, `flags`, `unpacked_size`, `attributes`, `mtime` .
+.. and 6 others
+
+For more information about this error, try `rustc --explain E0609`.
+error: could not compile `taureader` (lib) due to 2 previous errors

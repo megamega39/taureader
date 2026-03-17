@@ -1,0 +1,164 @@
+use crate::{crawler, error::Result, protocol, types::FileInfo};
+use std::path::Path;
+use tauri::{AppHandle, Manager};
+
+#[tauri::command]
+pub async fn scan_dir(app: AppHandle, path: String, recursive: bool) -> Result<()> {
+    let db_state = app.state::<crate::DbState>();
+    let conn = db_state.0.lock().unwrap();
+    crawler::scan_directory(&conn, &path, recursive).map_err(|e| e.into())
+}
+
+#[tauri::command]
+pub async fn get_drives() -> Result<Vec<FileInfo>> {
+    let mut drives = Vec::new();
+    for c in b'A'..=b'Z' {
+        let drive = format!("{}:\\", c as char);
+        if Path::new(&drive).exists() {
+            drives.push(FileInfo {
+                path: drive.clone(),
+                name: drive.clone(),
+                is_dir: true,
+                size: 0,
+                mtime: 0,
+            });
+        }
+    }
+    Ok(drives)
+}
+
+#[tauri::command]
+pub async fn get_special_folders(app: AppHandle) -> Result<Vec<FileInfo>> {
+    let mut folders = Vec::new();
+    let resolver = app.path();
+
+    let special = vec![
+        ("Desktop", resolver.desktop_dir()),
+        ("Documents", resolver.document_dir()),
+        ("Downloads", resolver.download_dir()),
+        ("Pictures", resolver.picture_dir()),
+        ("Videos", resolver.video_dir()),
+    ];
+
+    for (name, path_res) in special {
+        if let Ok(path) = path_res {
+            if path.exists() {
+                let metadata = path.metadata().ok();
+                let mut size = 0;
+                let mut mtime = 0;
+                if let Some(m) = metadata.as_ref() {
+                    size = m.len();
+                    if let Ok(mod_time) = m.modified() {
+                        if let Ok(duration) = mod_time.duration_since(std::time::UNIX_EPOCH) {
+                            mtime = duration.as_secs() as i64;
+                        }
+                    }
+                }
+                folders.push(FileInfo {
+                    path: path.to_string_lossy().to_string(),
+                    name: name.to_string(),
+                    is_dir: true,
+                    size,
+                    mtime,
+                });
+            }
+        }
+    }
+    Ok(folders)
+}
+
+#[tauri::command]
+pub async fn list_directory_live(path: String) -> Result<Vec<FileInfo>> {
+    let entries = std::fs::read_dir(&path)?;
+    let mut files = Vec::new();
+    for entry in entries {
+        if let Ok(entry) = entry {
+            let path_buf = entry.path();
+            let metadata = entry.metadata().ok();
+            let is_dir = path_buf.is_dir();
+
+            if !is_dir && !protocol::is_supported_content(&path_buf.to_string_lossy()) {
+                continue;
+            }
+
+            let mut size = 0;
+            let mut mtime = 0;
+            if let Some(m) = metadata.as_ref() {
+                size = m.len();
+                if let Ok(mod_time) = m.modified() {
+                    if let Ok(duration) = mod_time.duration_since(std::time::UNIX_EPOCH) {
+                        mtime = duration.as_secs() as i64;
+                    }
+                }
+            }
+            files.push(FileInfo {
+                path: path_buf.to_string_lossy().replace('\\', "/"),
+                name: entry.file_name().to_string_lossy().to_string(),
+                is_dir: path_buf.is_dir(),
+                size,
+                mtime,
+            });
+        }
+    }
+    Ok(files)
+}
+
+#[tauri::command]
+pub async fn list_files(app: AppHandle, parent_path: String) -> Result<Vec<FileInfo>> {
+    let db_state = app.state::<crate::DbState>();
+    let conn = db_state.0.lock().unwrap();
+
+    let mut stmt = conn.prepare_cached(
+        "SELECT path, name, is_dir, size, mtime FROM file_index WHERE parent_path = ?1",
+    )?;
+
+    let rows = stmt.query_map([parent_path], |row| {
+        Ok(FileInfo {
+            path: row.get(0)?,
+            name: row.get(1)?,
+            is_dir: row.get(2)?,
+            size: row.get::<_, i64>(3)? as u64,
+            mtime: row.get(4)?,
+        })
+    })?;
+
+    let mut files = Vec::new();
+    for row in rows {
+        files.push(row?);
+    }
+
+    // Prefetch archives in background
+    let app_clone = app.clone();
+    let files_clone = files.clone();
+    tauri::async_runtime::spawn(async move {
+        super::media::start_prefetch(app_clone, files_clone).await;
+    });
+
+    Ok(files)
+}
+
+#[tauri::command]
+pub async fn list_folders(app: AppHandle, parent_path: String) -> Result<Vec<FileInfo>> {
+    let db_state = app.state::<crate::DbState>();
+    let conn = db_state.0.lock().unwrap();
+
+    let mut stmt = conn.prepare_cached("SELECT path, name, is_dir, size, mtime FROM file_index WHERE parent_path = ?1 AND is_dir = 1")?;
+
+    let rows = stmt
+        .query_map([parent_path], |row| {
+            Ok(FileInfo {
+                path: row.get(0)?,
+                name: row.get(1)?,
+                is_dir: row.get(2)?,
+                size: row.get::<_, i64>(3)? as u64,
+                mtime: row.get(4)?,
+            })
+        })
+        .map_err(|e| e.to_string())?;
+
+    let mut folders = Vec::new();
+    for row in rows {
+        folders.push(row?);
+    }
+    Ok(folders)
+}

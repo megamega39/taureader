@@ -1,0 +1,263 @@
+﻿cargo :     Blocking waiting for file lock on package cache
+発生場所 行:1 文字:1
++ cargo check > check_output.txt 2>&1
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (    Blocking wa...n package cache:String) [] 
+   , RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Checking taureader v0.1.0 (S:\myproject\taureader\src-tauri)
+error[E0433]: failed to resolve: use of unresolved module or unlinked crate `archive_cache
+`
+   --> src\thumbnails.rs:101:9
+    |
+101 |         archive_cache::ArchiveCache::ensure_zip(&mut guard, path)?;
+    |         ^^^^^^^^^^^^^ use of unresolved module or unlinked crate `archive_cache`
+    |
+help: to make use of source file src\archive_cache.rs, use `mod archive_cache` in this fil
+e to declare the module
+   --> src\lib.rs:1:1
+    |
+  1 + mod archive_cache;
+    |
+help: consider importing this struct
+    |
+  1 + use crate::archive_cache::ArchiveCache;
+    |
+help: if you import `ArchiveCache`, refer to it directly
+    |
+101 -         archive_cache::ArchiveCache::ensure_zip(&mut guard, path)?;
+101 +         ArchiveCache::ensure_zip(&mut guard, path)?;
+    |
+
+error[E0433]: failed to resolve: use of unresolved module or unlinked crate `archive_cache
+`
+   --> src\thumbnails.rs:116:9
+    |
+116 |         archive_cache::ArchiveCache::ensure_sevenz(&mut guard, path)?;
+    |         ^^^^^^^^^^^^^ use of unresolved module or unlinked crate `archive_cache`
+    |
+help: to make use of source file src\archive_cache.rs, use `mod archive_cache` in this fil
+e to declare the module
+   --> src\lib.rs:1:1
+    |
+  1 + mod archive_cache;
+    |
+help: consider importing this struct
+    |
+  1 + use crate::archive_cache::ArchiveCache;
+    |
+help: if you import `ArchiveCache`, refer to it directly
+    |
+116 -         archive_cache::ArchiveCache::ensure_sevenz(&mut guard, path)?;
+116 +         ArchiveCache::ensure_sevenz(&mut guard, path)?;
+    |
+
+error[E0599]: no function or associated item named `open` found for struct `rar::Archive` 
+in the current scope
+  --> src\archive.rs:49:33
+   |
+49 |     let archive = rar::Archive::open(path).map_err(|e| e.to_string())?;
+   |                                 ^^^^ function or associated item not found in `rar::A
+rchive`
+   |
+note: if you're trying to build a new `rar::Archive`, consider using `rar::Archive::extrac
+t_all` which returns `Result<rar::Archive, RarError>`
+  --> C:\Users\megam\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rar-0.4.0\src\li
+b.rs:48:5
+   |
+48 |     pub fn extract_all(file_name: &str, path: &str, password: &str) -> Result<Archive
+> {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^
+
+error[E0282]: type annotations needed
+  --> src\archive.rs:49:53
+   |
+49 |     let archive = rar::Archive::open(path).map_err(|e| e.to_string())?;
+   |                                                     ^  - type must be known at this p
+oint
+   |
+help: consider giving this closure parameter an explicit type
+   |
+49 |     let archive = rar::Archive::open(path).map_err(|e: /* Type */| e.to_string())?;
+   |                                                      ++++++++++++
+
+error[E0599]: no function or associated item named `open` found for struct `rar::Archive` 
+in the current scope
+  --> src\archive.rs:85:37
+   |
+85 |         let archive = rar::Archive::open(archive_path).map_err(|e| e.to_string())?;
+   |                                     ^^^^ function or associated item not found in `ra
+r::Archive`
+   |
+note: if you're trying to build a new `rar::Archive`, consider using `rar::Archive::extrac
+t_all` which returns `Result<rar::Archive, RarError>`
+  --> C:\Users\megam\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rar-0.4.0\src\li
+b.rs:48:5
+   |
+48 |     pub fn extract_all(file_name: &str, path: &str, password: &str) -> Result<Archive
+> {
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^
+
+error[E0282]: type annotations needed
+  --> src\archive.rs:85:65
+   |
+85 |         let archive = rar::Archive::open(archive_path).map_err(|e| e.to_string())?;
+   |                                                                 ^  - type must be kno
+wn at this point
+   |
+help: consider giving this closure parameter an explicit type
+   |
+85 |         let archive = rar::Archive::open(archive_path).map_err(|e: /* Type */| e.to_s
+tring())?;
+   |                                                                  ++++++++++++
+
+error[E0599]: no function or associated item named `open` found for struct `rar::Archive` 
+in the current scope
+   --> src\archive.rs:138:41
+    |
+138 |         let mut archive = rar::Archive::open(archive_path).map_err(|e| e.to_string()
+)?;
+    |                                         ^^^^ function or associated item not found i
+n `rar::Archive`
+    |
+note: if you're trying to build a new `rar::Archive`, consider using `rar::Archive::extrac
+t_all` which returns `Result<rar::Archive, RarError>`
+   --> C:\Users\megam\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rar-0.4.0\src\l
+ib.rs:48:5
+    |
+ 48 |     pub fn extract_all(file_name: &str, path: &str, password: &str) -> Result<Archiv
+e> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^
+
+error[E0282]: type annotations needed
+   --> src\archive.rs:138:69
+    |
+138 |         let mut archive = rar::Archive::open(archive_path).map_err(|e| e.to_string()
+)?;
+    |                                                                     ^  - type must b
+e known at this point
+    |
+help: consider giving this closure parameter an explicit type
+    |
+138 |         let mut archive = rar::Archive::open(archive_path).map_err(|e: /* Type */| e
+.to_string())?;
+    |                                                                      ++++++++++++
+
+error[E0282]: type annotations needed
+   --> src\archive.rs:142:66
+    |
+142 |         archive.extract_to(&temp_dir.to_string_lossy()).map_err(|e| e.to_string())?;
+    |                                                                  ^  - type must be k
+nown at this point
+    |
+help: consider giving this closure parameter an explicit type
+    |
+142 |         archive.extract_to(&temp_dir.to_string_lossy()).map_err(|e: /* Type */| e.to
+_string())?;
+    |                                                                   ++++++++++++
+
+error[E0599]: no function or associated item named `open` found for struct `rar::Archive` 
+in the current scope
+   --> src\archive.rs:233:41
+    |
+233 |         let mut archive = rar::Archive::open(Path::new(archive_path)).map_err(|e| e.
+to_string())?;
+    |                                         ^^^^ function or associated item not found i
+n `rar::Archive`
+    |
+note: if you're trying to build a new `rar::Archive`, consider using `rar::Archive::extrac
+t_all` which returns `Result<rar::Archive, RarError>`
+   --> C:\Users\megam\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rar-0.4.0\src\l
+ib.rs:48:5
+    |
+ 48 |     pub fn extract_all(file_name: &str, path: &str, password: &str) -> Result<Archiv
+e> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^
+
+error[E0282]: type annotations needed
+   --> src\archive.rs:233:80
+    |
+233 |         let mut archive = rar::Archive::open(Path::new(archive_path)).map_err(|e| e.
+to_string())?;
+    |                                                                                ^  - 
+type must be known at this point
+    |
+help: consider giving this closure parameter an explicit type
+    |
+233 |         let mut archive = rar::Archive::open(Path::new(archive_path)).map_err(|e: /*
+ Type */| e.to_string())?;
+    |                                                                                 ++++
+++++++++
+
+error[E0282]: type annotations needed
+   --> src\archive.rs:234:67
+    |
+234 |         archive.extract_to(&temp_root.to_string_lossy()).map_err(|e| e.to_string())?
+;
+    |                                                                   ^  - type must be 
+known at this point
+    |
+help: consider giving this closure parameter an explicit type
+    |
+234 |         archive.extract_to(&temp_root.to_string_lossy()).map_err(|e: /* Type */| e.t
+o_string())?;
+    |                                                                    ++++++++++++
+
+error[E0599]: no function or associated item named `open` found for struct `rar::Archive` 
+in the current scope
+   --> src\thumbnails.rs:129:44
+    |
+129 |         if let Ok(archive) = rar::Archive::open(path_buf) {
+    |                                            ^^^^ function or associated item not foun
+d in `rar::Archive`
+    |
+note: if you're trying to build a new `rar::Archive`, consider using `rar::Archive::extrac
+t_all` which returns `Result<rar::Archive, RarError>`
+   --> C:\Users\megam\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rar-0.4.0\src\l
+ib.rs:48:5
+    |
+ 48 |     pub fn extract_all(file_name: &str, path: &str, password: &str) -> Result<Archiv
+e> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^
+
+error[E0282]: type annotations needed
+   --> src\thumbnails.rs:131:26
+    |
+131 |             for entry in archive.list() {
+    |                          ^^^^^^^ cannot infer type
+
+error[E0599]: no function or associated item named `open` found for struct `rar::Archive` 
+in the current scope
+   --> src\protocol.rs:254:52
+    |
+254 |                 if let Ok(archive) = rar::Archive::open(path_buf) {
+    |                                                    ^^^^ function or associated item 
+not found in `rar::Archive`
+    |
+note: if you're trying to build a new `rar::Archive`, consider using `rar::Archive::extrac
+t_all` which returns `Result<rar::Archive, RarError>`
+   --> C:\Users\megam\.cargo\registry\src\index.crates.io-1949cf8c6b5b557f\rar-0.4.0\src\l
+ib.rs:48:5
+    |
+ 48 |     pub fn extract_all(file_name: &str, path: &str, password: &str) -> Result<Archiv
+e> {
+    |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+^^
+
+error[E0282]: type annotations needed
+   --> src\protocol.rs:256:34
+    |
+256 |                     for entry in archive.list() {
+    |                                  ^^^^^^^ cannot infer type
+
+Some errors have detailed explanations: E0282, E0433, E0599.
+For more information about an error, try `rustc --explain E0282`.
+error: could not compile `taureader` (lib) due to 16 previous errors
