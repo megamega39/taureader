@@ -14,7 +14,6 @@ export interface SettingsState {
   autoSpreadCover: boolean;
   recursiveMedia: boolean;
   wrapNavigation: boolean;
-  slideshowInterval: number;
   autoPlay: boolean;
   gridThumbnailSize: number;
   hoverPreviewSize: number;
@@ -28,7 +27,6 @@ export interface SettingsState {
   setAutoSpreadCover: (v: boolean) => void;
   setRecursiveMedia: (v: boolean) => void;
   setWrapNavigation: (v: boolean) => void;
-  setSlideshowInterval: (v: number) => void;
   setAutoPlay: (v: boolean) => void;
   setGridThumbnailSize: (v: number) => void;
   setHoverPreviewSize: (v: number) => void;
@@ -50,7 +48,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   autoSpreadCover: true,
   recursiveMedia: false,
   wrapNavigation: true,
-  slideshowInterval: 3,
   autoPlay: true,
   gridThumbnailSize: 160,
   hoverPreviewSize: 320,
@@ -88,10 +85,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
   },
   setWrapNavigation: (v) => {
     set({ wrapNavigation: v });
-    get().saveSettings();
-  },
-  setSlideshowInterval: (v) => {
-    set({ slideshowInterval: Math.max(1, v) });
     get().saveSettings();
   },
   setAutoPlay: (v) => {
@@ -150,7 +143,6 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
       autoSpreadCover: state.autoSpreadCover,
       recursiveMedia: state.recursiveMedia,
       wrapNavigation: state.wrapNavigation,
-      slideshowInterval: state.slideshowInterval,
       autoPlay: state.autoPlay,
       gridThumbnailSize: state.gridThumbnailSize,
       hoverPreviewSize: state.hoverPreviewSize,

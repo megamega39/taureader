@@ -20,7 +20,6 @@ export type ShortcutAction =
   | 'setBindingLTR'
   | 'setBindingRTL'
   | 'toggleFullscreen'
-  | 'toggleSlideshow'
   | 'zoomIn'
   | 'zoomOut'
   | 'zoomReset'
@@ -56,7 +55,6 @@ const DEFAULT_SHORTCUTS: Record<ShortcutAction, string[]> = {
   setBindingLTR: ['l'],
   setBindingRTL: ['r'],
   toggleFullscreen: ['f', 'f11'],
-  toggleSlideshow: ['s'],
   zoomIn: ['ctrl+=', 'ctrl+shift+='],
   zoomOut: ['ctrl+-'],
   zoomReset: ['ctrl+0'],
@@ -82,12 +80,13 @@ export const ACTION_LABELS: Record<ShortcutAction, string> = {
   setBindingLTR: '左綴じに設定',
   setBindingRTL: '右綴じに設定',
   toggleFullscreen: '全画面切替',
-  toggleSlideshow: 'スライドショー切替',
   zoomIn: '拡大',
   zoomOut: '縮小',
   zoomReset: '等倍表示',
   zoomFit: 'ウィンドウに合わせる',
 };
+
+const validActions = new Set(Object.keys(DEFAULT_SHORTCUTS));
 
 export const useShortcutStore = create<ShortcutState>()(
   persist(
@@ -101,6 +100,15 @@ export const useShortcutStore = create<ShortcutState>()(
     }),
     {
       name: 'reederr-shortcuts',
+      merge: (persisted, current) => {
+        const p = persisted as { shortcuts?: Record<string, string[]> };
+        if (!p?.shortcuts) return current;
+        const filtered: Record<ShortcutAction, string[]> = { ...DEFAULT_SHORTCUTS };
+        for (const [action, keys] of Object.entries(p.shortcuts)) {
+          if (validActions.has(action)) (filtered as Record<string, string[]>)[action] = keys;
+        }
+        return { ...current, shortcuts: filtered };
+      },
     }
   )
 );

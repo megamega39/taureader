@@ -56,6 +56,20 @@
   font-size: 14px;
 }
 
+/* Image pan container */
+.mediaImageWrap {
+  /* base styles from inline */
+}
+
+.mediaImageWrapPannable {
+  cursor: grab;
+  user-select: none;
+}
+
+.mediaImageWrapPannable:active {
+  cursor: grabbing;
+}
+
 /* Image View specifics */
 .imageView {
   width: 100%;

@@ -51,6 +51,12 @@
   font-size: var(--font-size-sm);
 }
 
+.btnZoomLevel {
+  font-size: 14px;
+  font-weight: 600;
+  min-width: 44px;
+}
+
 .btnActive {
   background: linear-gradient(to bottom, var(--bg-selection-light), #99c9ff);
   border-color: var(--bg-selection);

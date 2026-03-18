@@ -84,9 +84,7 @@ const GridItem = React.memo(({ entry, isSelected, onSelect, onDoubleClick, onCon
 
   return (
     <div
-      className={`${styles.gridItem} ${isSelected ? styles.selected : ''}`}
-      onClick={(ev) => onSelect(entry, ev)}
-      onDoubleClick={() => onDoubleClick(entry)}
+      className={styles.gridItem}
       onContextMenu={(ev) => onContextMenu(ev, entry)}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -98,7 +96,12 @@ const GridItem = React.memo(({ entry, isSelected, onSelect, onDoubleClick, onCon
           <FileIcon path={entry.path} isDirectory={entry.isDirectory} size={48} />
         )}
       </div>
-      <div className={styles.itemName} title={entry.name}>
+      <div
+        className={`${styles.itemName} ${isSelected ? styles.selected : ''}`}
+        title={entry.name}
+        onClick={(ev) => onSelect(entry, ev)}
+        onDoubleClick={() => onDoubleClick(entry)}
+      >
         {entry.name}
       </div>
     </div>

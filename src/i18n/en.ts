@@ -16,7 +16,6 @@ export const en: Translation = {
     prevPage: 'Previous',
     nextPage: 'Next',
     lastPage: 'Last Page',
-    slideshow: 'Slideshow',
     loop: 'Loop Playback',
     autoPlay: 'Auto Play',
     speed: 'Speed',
@@ -26,7 +25,6 @@ export const en: Translation = {
     bindingRTL: 'Right-to-Left',
     bindingLTR: 'Left-to-Right',
     catalog: 'Catalog',
-    fullscreen: 'Fullscreen',
     autoSpreadCover: 'First Page as Single',
   },
   fileList: {
@@ -124,7 +122,6 @@ export const en: Translation = {
     setBindingLTR: 'Set LTR Binding',
     setBindingRTL: 'Set RTL Binding',
     toggleFullscreen: 'Toggle Fullscreen',
-    toggleSlideshow: 'Toggle Slideshow',
     zoomIn: 'Zoom In',
     zoomOut: 'Zoom Out',
     zoomReset: 'Actual Size',

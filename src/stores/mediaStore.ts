@@ -18,7 +18,6 @@ export interface MediaState {
   mediaBlobUrl: string | null;
   mediaBlobUrls: string[];
   mediaType: 'image' | 'video' | 'audio' | null;
-  slideshowActive: boolean;
   lastLoadId: number;
 
   setImageEntries: (entries: DirectoryEntry[]) => void;
@@ -27,7 +26,6 @@ export interface MediaState {
   setMediaBlobUrl: (url: string | null) => void;
   setMediaBlobUrls: (urls: string[]) => void;
   setMediaType: (t: 'image' | 'video' | 'audio' | null) => void;
-  setSlideshowActive: (v: boolean) => void;
   loadMedia: (path: AnyPath | string) => Promise<void>;
   move: (delta: number) => void;
   goPrev: () => void;
@@ -52,7 +50,6 @@ export const useMediaStore = create<MediaState>((set, get) => ({
   mediaBlobUrl: null,
   mediaBlobUrls: [],
   mediaType: null,
-  slideshowActive: false,
   lastLoadId: 0,
 
   setImageEntries: (entries: DirectoryEntry[]) => {
@@ -105,8 +102,6 @@ export const useMediaStore = create<MediaState>((set, get) => ({
   setMediaBlobUrl: (url: string | null) => set({ mediaBlobUrl: url }),
   setMediaBlobUrls: (urls: string[]) => set({ mediaBlobUrls: urls }),
   setMediaType: (t: 'image' | 'video' | 'audio' | null) => set({ mediaType: t }),
-
-  setSlideshowActive: (v: boolean) => set({ slideshowActive: v }),
 
   loadMedia: async (pathInput: AnyPath | string) => {
     if (!pathInput) return;

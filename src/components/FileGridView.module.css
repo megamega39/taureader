@@ -37,13 +37,6 @@
   z-index: 10;
 }
 
-.gridItem.selected {
-  background-color: var(--win-selected-bg);
-  outline: 2px solid var(--accent-color);
-  outline-offset: -2px;
-  z-index: 5;
-}
-
 
 .thumbnailBox {
   width: var(--thumb-size, 160px);
@@ -76,4 +69,11 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   padding: 0 4px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.itemName.selected {
+  background: var(--accent-bg-selection);
+  color: var(--accent-text-selection);
 }

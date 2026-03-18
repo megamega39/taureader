@@ -217,6 +217,7 @@ export function FileList() {
       setSelectedPath(entry.path);
     } else {
       setSelectedPath(entry.path);
+      setSelectedPaths([entry.path]);
     }
     loadMedia(entry.path);
   }, [selectedPaths, setSelectedPath, setSelectedPaths, loadMedia, loadDirectory]);
@@ -553,7 +554,7 @@ const FileListItem = memo(({
   return (
     <div
       data-path={entry.path}
-      className={`${styles.item} ${isSelected ? styles.selected : ''} ${entry.isArchive ? styles.itemArchive : ''}`}
+      className={`${styles.item} ${entry.isArchive ? styles.itemArchive : ''}`}
       style={{
         position: 'absolute',
         top: 0,
@@ -562,8 +563,6 @@ const FileListItem = memo(({
         height: `${virtualItem.size}px`,
         transform: `translateY(${virtualItem.start}px)`,
       }}
-      onClick={(ev) => onSelect(entry, ev)}
-      onDoubleClick={() => onDoubleClick(entry)}
       onContextMenu={(ev) => onContextMenu(ev, entry)}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
@@ -573,13 +572,18 @@ const FileListItem = memo(({
       </span>
       {columnOrder.map((colId) => {
         const w = colWidthMap[colId];
+        const isNameCol = colId === 'name';
         return (
           <span
             key={colId}
-            className={styles.itemCol}
+            className={`${styles.itemCol} ${isNameCol ? styles.itemColName : ''} ${isNameCol && isSelected ? styles.selected : ''}`}
             style={{ width: w, minWidth: w }}
+            {...(isNameCol && {
+              onClick: (ev: React.MouseEvent) => onSelect(entry, ev),
+              onDoubleClick: () => onDoubleClick(entry),
+            })}
           >
-            {colId === 'name' ? (
+            {isNameCol ? (
               editingPath === entry.path ? (
                 <input
                   type="text"

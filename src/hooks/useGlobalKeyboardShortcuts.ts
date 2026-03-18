@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { useNavigationStore } from '../stores/navigationStore';
 import { useMediaStore } from '../stores/mediaStore';
 import { useSettingsStore } from '../stores/settingsStore';
+import { useLayoutStore } from '../stores/layoutStore';
 import { useShortcutStore, ShortcutAction } from '../stores/shortcutStore';
 
 export function useGlobalKeyboardShortcuts(
@@ -11,6 +12,7 @@ export function useGlobalKeyboardShortcuts(
   const nav = useNavigationStore();
   const media = useMediaStore();
   const settings = useSettingsStore();
+  const layout = useLayoutStore();
   const { shortcuts } = useShortcutStore();
 
   useEffect(() => {
@@ -69,13 +71,14 @@ export function useGlobalKeyboardShortcuts(
         case 'setBindingLTR': settings.setBinding('ltr'); break;
         case 'setBindingRTL': settings.setBinding('rtl'); break;
         case 'toggleFullscreen': handleToggleFullscreen(); break;
-        case 'toggleSlideshow': media.setSlideshowActive(!media.slideshowActive); break;
-        // Zoom and others might need implementation in layoutStore or similar
-        // TODO: Implement zoom logic in layoutStore (needs coordination with Renderer/CSS Zoom)
-        case 'zoomIn': /* zoom in logic */ break;
-        case 'zoomOut': /* zoom out logic */ break;
-        case 'zoomReset': /* zoom reset logic */ break;
-        case 'zoomFit': /* zoom fit logic */ break;
+        case 'zoomIn': layout.zoomIn(); break;
+        case 'zoomOut': layout.zoomOut(); break;
+        case 'zoomReset': layout.zoomReset(); break;
+        case 'zoomFit':
+          layout.zoomFit();
+          settings.setScaleMode('fit-window');
+          break;
+        default: break; // 旧データの toggleSlideshow 等を無視
       }
     };
     window.addEventListener('keydown', handler);
@@ -84,6 +87,7 @@ export function useGlobalKeyboardShortcuts(
     nav,
     media,
     settings,
+    layout,
     shortcuts,
     handleToggleFullscreen,
     handleToggleHelp

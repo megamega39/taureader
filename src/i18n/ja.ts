@@ -14,7 +14,6 @@ export const ja = {
     prevPage: '前へ',
     nextPage: '次へ',
     lastPage: '最後のページ',
-    slideshow: 'スライドショー',
     loop: 'ループ再生',
     autoPlay: '自動再生',
     speed: '再生速度',
@@ -24,7 +23,6 @@ export const ja = {
     bindingRTL: '右綴じ',
     bindingLTR: '左綴じ',
     catalog: 'カタログ表示',
-    fullscreen: '全画面',
     autoSpreadCover: '最初を1枚表示',
   },
   fileList: {
@@ -122,7 +120,6 @@ export const ja = {
     setBindingLTR: '左綴じに設定',
     setBindingRTL: '右綴じに設定',
     toggleFullscreen: '全画面切替',
-    toggleSlideshow: 'スライドショー切替',
     zoomIn: '拡大',
     zoomOut: '縮小',
     zoomReset: '等倍表示',

@@ -1,9 +1,9 @@
-import { useViewerStore } from '../stores/viewerStore';
+import { useSettingsStore } from '../stores/settingsStore';
 import { ja, Translation } from './ja';
 import { en } from './en';
 
 export function useTranslation() {
-  const language = useViewerStore((s) => s.language);
+  const language = useSettingsStore((s) => s.language) as 'ja' | 'en';
 
   const translations: Record<'ja' | 'en', Translation> = { ja, en };
   const t_data = translations[language] || ja;
