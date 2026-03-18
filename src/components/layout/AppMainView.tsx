@@ -5,17 +5,10 @@ import { useLayoutStore } from '../../stores/layoutStore';
 import styles from '../../App.module.css';
 
 export const AppMainView = memo(() => {
-  const togglePreviewFullscreen = useLayoutStore((s) => s.togglePreviewFullscreen);
   const isPreviewFullscreen = useLayoutStore((s) => s.isPreviewFullscreen);
-  const handleToggleFullscreen = () => {
-    togglePreviewFullscreen();
-  };
 
   return (
-    <div
-      className={styles.appRight}
-      onDoubleClick={handleToggleFullscreen}
-    >
+    <div className={styles.appRight}>
       {!isPreviewFullscreen && <ViewerToolbar />}
       <MediaView />
     </div>

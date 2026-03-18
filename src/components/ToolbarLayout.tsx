@@ -5,13 +5,14 @@ import {
     Maximize2,
     BookOpen,
     Book,
-    Monitor,
     Wand2,
     ArrowLeft,
     ArrowRight,
+    ZoomIn,
+    ZoomOut,
 } from 'lucide-react';
-import { useLayoutStore } from '../stores/layoutStore';
 import { useSettingsStore } from '../stores/settingsStore';
+import { useLayoutStore } from '../stores/layoutStore';
 import styles from './ViewerToolbar.module.css';
 import { useTranslation } from '../i18n';
 
@@ -25,12 +26,7 @@ export function ToolbarLayout() {
         binding,
         setBinding,
     } = useSettingsStore();
-    const { isPreviewFullscreen, togglePreviewFullscreen } = useLayoutStore();
-
-    const handleToggleFullscreen = () => {
-        togglePreviewFullscreen();
-    };
-
+    const { zoomIn, zoomOut, zoomReset, zoomLevel } = useLayoutStore();
     return (
         <div className={`${styles.btnGroup} ${styles.right}`}>
             {/* スケーリング */}
@@ -61,6 +57,22 @@ export function ToolbarLayout() {
                 className={`${styles.btn} ${scaleMode === 'original' ? styles.btnActive : ''}`}
             >
                 <Maximize2 size={18} />
+            </button>
+
+            <div className={styles.sep} />
+
+            <button onClick={zoomIn} title={t('shortcuts.zoomIn')} className={styles.btn}>
+                <ZoomIn size={18} />
+            </button>
+            <button onClick={zoomOut} title={t('shortcuts.zoomOut')} className={styles.btn}>
+                <ZoomOut size={18} />
+            </button>
+            <button
+                onClick={zoomReset}
+                title={t('shortcuts.zoomReset')}
+                className={`${styles.btn} ${styles.btnSm} ${styles.btnZoomLevel} ${zoomLevel === 1 ? styles.btnActive : ''}`}
+            >
+                {Math.round(zoomLevel * 100)}%
             </button>
 
             <div className={styles.sep} />
@@ -98,16 +110,6 @@ export function ToolbarLayout() {
                 className={`${styles.btn} ${viewMode === 'spread' ? styles.btnActive : ''}`}
             >
                 <BookOpen size={18} />
-            </button>
-
-            <div className={styles.sep} />
-
-            <button
-                onClick={handleToggleFullscreen}
-                title={t('toolbar.fullscreen')}
-                className={`${styles.btn} ${isPreviewFullscreen ? styles.btnActive : ''}`}
-            >
-                <Monitor size={18} />
             </button>
         </div>
     );

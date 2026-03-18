@@ -13,9 +13,11 @@ export interface TreeState {
   treeChildren: Record<AnyPath, DirectoryEntry[]>;
   loadingPaths: Record<AnyPath, boolean>;
   editingNodeId: string | null;
+  selectedTreePath: string | null;
 
   setTreeRoots: (roots: { name: string; path: AnyPath }[]) => void;
   setEditingNodeId: (id: string | null) => void;
+  setSelectedTreePath: (path: string | null) => void;
   toggleExpand: (path: AnyPath | string) => void;
   expandPath: (path: AnyPath | string) => void;
   refreshTreeChildren: (path: AnyPath) => void;
@@ -32,8 +34,10 @@ export const useTreeStore = create<TreeState>((set, get) => ({
   treeChildren: {},
   loadingPaths: {},
   editingNodeId: null,
+  selectedTreePath: null,
 
   setEditingNodeId: (id) => set({ editingNodeId: id }),
+  setSelectedTreePath: (path) => set({ selectedTreePath: path }),
   setTreeRoots: (roots) => set({ treeRoots: roots }),
 
   toggleExpand: (nodeId) =>

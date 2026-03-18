@@ -3,7 +3,6 @@ import {
     ChevronLeft,
     ChevronRight,
     ChevronsRight,
-    Clock,
 } from 'lucide-react';
 import { useViewerStore } from '../stores/viewerStore';
 import styles from './ViewerToolbar.module.css';
@@ -18,8 +17,6 @@ export function ToolbarNavigation() {
         goPrev,
         goNext,
         goToLast,
-        slideshowActive,
-        setSlideshowActive,
     } = useViewerStore();
 
     const currentIndex = imageEntries.findIndex(e => e.path === selectedPath);
@@ -44,16 +41,6 @@ export function ToolbarNavigation() {
             </button>
             <button onClick={goToLast} title={t('toolbar.lastPage')} className={styles.btn}>
                 <ChevronsRight size={18} />
-            </button>
-
-            <div className={styles.sep} />
-
-            <button
-                onClick={() => setSlideshowActive(!slideshowActive)}
-                title={t('toolbar.slideshow')}
-                className={`${styles.btn} ${slideshowActive ? styles.btnActive : ''}`}
-            >
-                <Clock size={18} />
             </button>
         </div>
     );

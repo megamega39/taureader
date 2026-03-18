@@ -94,7 +94,7 @@ export function PersistenceManager() {
   const settings = useSettingsStore();
   const {
     language, viewMode, binding, autoThreshold, scaleMode,
-    autoSpreadCover, recursiveMedia, wrapNavigation, slideshowInterval, autoPlay
+    autoSpreadCover, recursiveMedia, wrapNavigation, autoPlay
   } = settings;
 
   useEffect(() => {
@@ -105,7 +105,7 @@ export function PersistenceManager() {
     return () => clearTimeout(timer);
   }, [
     settingsHydrated, language, viewMode, binding, autoThreshold, scaleMode,
-    autoSpreadCover, recursiveMedia, wrapNavigation, slideshowInterval, autoPlay
+    autoSpreadCover, recursiveMedia, wrapNavigation, autoPlay
   ]);
 
   // Viewer save debouncing 

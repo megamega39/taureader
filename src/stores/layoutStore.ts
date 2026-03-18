@@ -6,10 +6,15 @@ export type FileListSortOrder = 'asc' | 'desc';
 export type FileListColumnId = 'name' | 'size' | 'type' | 'mtime';
 export type FileListViewMode = 'list' | 'grid';
 
+const ZOOM_MIN = 0.25;   // 25%
+const ZOOM_MAX = 3;     // 300%
+const ZOOM_STEP = 0.25; // 25%刻み
+
 interface LayoutState {
   leftPaneWidth: number;
   folderPaneHeight: number;
   isPreviewFullscreen: boolean;
+  zoomLevel: number;
   fileListSortBy: FileListSortBy;
   fileListSortOrder: FileListSortOrder;
   fileListColName: number;
@@ -21,6 +26,11 @@ interface LayoutState {
   activeTreePrefix: string | null;
 
   setLeftPaneWidth: (px: number) => void;
+  zoomIn: () => void;
+  zoomOut: () => void;
+  zoomReset: () => void;
+  zoomFit: () => void;
+  setZoomLevel: (v: number) => void;
   toggleCatalog: () => void;
   togglePreviewFullscreen: () => void;
   setPreviewFullscreen: (v: boolean) => void;
@@ -65,6 +75,16 @@ export const useLayoutStore = create<LayoutState & { _lastExpandedWidth?: number
   _lastExpandedWidth: DEFAULT_LEFT,
   folderPaneHeight: DEFAULT_FOLDER,
   isPreviewFullscreen: false,
+  zoomLevel: 1,
+
+  zoomIn: () =>
+    set((s) => ({ zoomLevel: Math.min(ZOOM_MAX, (Math.floor(s.zoomLevel * 4) + 1) / 4) })),
+  zoomOut: () =>
+    set((s) => ({ zoomLevel: Math.max(ZOOM_MIN, (Math.floor(s.zoomLevel * 4) - 1) / 4) })),
+  zoomReset: () => set({ zoomLevel: 1 }),
+  zoomFit: () => set({ zoomLevel: 1 }),
+  setZoomLevel: (v) =>
+    set({ zoomLevel: Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, v)) }),
   fileListSortBy: 'name',
   fileListSortOrder: 'asc',
   fileListColName: DEFAULT_NAME,
@@ -140,9 +160,10 @@ export const loadLayoutFromStorage = async () => {
     if (res.ok) {
       const data = res.data[LAYOUT_KEY] as Partial<LayoutState> | undefined;
       if (data) {
+        const { zoomLevel: _zoomIgnore, ...rest } = data;
         useLayoutStore.setState((state) => ({
           ...state,
-          ...data,
+          ...rest,
           isHydrated: true,
         }));
       } else {

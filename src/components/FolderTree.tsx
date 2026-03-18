@@ -42,14 +42,16 @@ interface FlatNode {
 export function FolderTree() {
   const { t } = useTranslation();
 
-  const { treeRoots, treeChildren, expandedPaths, loadingPaths, refreshTreeChildren, expandPath } = useTreeStore(
+  const { treeRoots, treeChildren, expandedPaths, loadingPaths, selectedTreePath, refreshTreeChildren, expandPath, setSelectedTreePath } = useTreeStore(
     useShallow((s) => ({
       treeRoots: s.treeRoots,
       treeChildren: s.treeChildren,
       expandedPaths: s.expandedPaths,
       loadingPaths: s.loadingPaths,
+      selectedTreePath: s.selectedTreePath,
       refreshTreeChildren: s.refreshTreeChildren,
       expandPath: s.expandPath,
+      setSelectedTreePath: s.setSelectedTreePath,
     }))
   );
 
@@ -168,12 +170,21 @@ export function FolderTree() {
   }, [treeRoots, treeChildren, expandedPaths, favorites, favExpanded, t]);
 
   const parentRef = useRef<HTMLDivElement>(null);
+  const ROW_HEIGHT = 22;
   const virtualizer = useVirtualizer({
     count: flatNodes.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => 22,
+    estimateSize: () => ROW_HEIGHT,
     overscan: 10
   });
+
+  useEffect(() => {
+    virtualizer.measure();
+  }, [flatNodes.length, virtualizer]);
+
+  useEffect(() => {
+    setSelectedTreePath(null);
+  }, [currentPath, setSelectedTreePath]);
 
   // Global Handlers
   useEffect(() => {
@@ -234,14 +245,22 @@ export function FolderTree() {
     // Stop if we already successfullyReached the exact target for this navigation session
     if (lastProcessedSession.current === currentLoadId) return;
 
+    const pathEquals = (nodePath: string, current: string) => {
+      const nNorm = normalizePath(nodePath).toLowerCase();
+      const cNorm = normalizePath(current).toLowerCase();
+      if (nNorm === cNorm) return true;
+      if (isArchivePath(nNorm as AnyPath) && cNorm === nNorm + '!') return true;
+      return false;
+    };
+
     const findBestIndex = () => {
-      // Priority 1: Exact match
+      // Priority 1: Exact match (includes archive: "path!" matches "path" when path is archive)
       const exactMatches = flatNodes
         .map((n, i) => ({ n, i }))
-        .filter(({ n }) => normalizePath(n.path).toLowerCase() === normCurrent);
+        .filter(({ n }) => pathEquals(n.path, normCurrent));
 
       if (exactMatches.length > 0) {
-        const priorityMatch = exactMatches.find(({ n }) => n.prefix === activeTreePrefix);
+        const priorityMatch = exactMatches.find(({ n }) => pathEquals(n.path, normCurrent) && n.prefix === activeTreePrefix);
         return { index: priorityMatch ? priorityMatch.i : exactMatches[0].i, isExact: true };
       }
 
@@ -251,10 +270,10 @@ export function FolderTree() {
         const normParent = normalizePath(parent).toLowerCase();
         const parentMatches = flatNodes
           .map((n, i) => ({ n, i }))
-          .filter(({ n }) => normalizePath(n.path).toLowerCase() === normParent);
+          .filter(({ n }) => pathEquals(n.path, normParent));
 
         if (parentMatches.length > 0) {
-          const priorityMatch = parentMatches.find(({ n }) => n.prefix === activeTreePrefix);
+          const priorityMatch = parentMatches.find(({ n }) => pathEquals(n.path, normParent) && n.prefix === activeTreePrefix);
           return { index: priorityMatch ? priorityMatch.i : parentMatches[0].i, isExact: false, path: normParent };
         }
         parent = getParentPath(parent);
@@ -269,10 +288,24 @@ export function FolderTree() {
     if (!result.isExact && lastAttemptedAncestor.current === `${currentLoadId}:${result.path}`) return;
 
     const performScroll = () => {
-      virtualizer.scrollToIndex(result.index, {
-        align: result.isExact ? 'center' : 'auto'
-      });
-
+      const container = parentRef.current;
+      if (!container || container.offsetHeight <= 0) return;
+      const idx = result.index;
+      const targetTop = idx * ROW_HEIGHT;
+      const targetBottom = targetTop + ROW_HEIGHT;
+      const h = container.offsetHeight;
+      const scrollTop = container.scrollTop;
+      const viewTop = scrollTop;
+      const viewBottom = scrollTop + h;
+      const margin = ROW_HEIGHT;
+      if (targetTop >= viewTop - margin && targetBottom <= viewBottom + margin) return;
+      const targetScroll = Math.max(0, Math.min(
+        targetTop + ROW_HEIGHT - h + margin,
+        container.scrollHeight - h
+      ));
+      container.scrollTop = targetScroll;
+      virtualizer.scrollToOffset(targetScroll);
+      virtualizer.calculateRange();
       if (result.isExact) {
         lastProcessedSession.current = currentLoadId;
         lastAttemptedAncestor.current = null;
@@ -286,7 +319,8 @@ export function FolderTree() {
       return () => clearTimeout(timer);
     }
 
-    performScroll();
+    const timer = setTimeout(performScroll, 50);
+    return () => clearTimeout(timer);
   }, [currentPath, currentLoadId, activeTreePrefix, virtualizer, flatNodes, isHydrated, isRestoring]);
 
   if (treeRoots.length === 0) {
@@ -308,13 +342,24 @@ export function FolderTree() {
       <div className="folder-tree-content" ref={parentRef} style={{ height: '100%', overflow: 'auto' }}>
         <div style={{ height: `${virtualizer.getTotalSize()}px`, width: '100%', position: 'relative' }}>
           {(() => {
-            const normCurrent = currentPath ? normalizePath(currentPath) : null;
+            const normCurrent = currentPath ? normalizePath(currentPath).toLowerCase() : null;
+            const normSelected = selectedTreePath ? normalizePath(selectedTreePath).toLowerCase() : null;
+            const pathMatches = (nodePath: string, useSelected: boolean) => {
+              const n = normalizePath(nodePath).toLowerCase();
+              const target = useSelected ? normSelected : normCurrent;
+              if (!target) return false;
+              if (n === target) return true;
+              if (isArchivePath(n as AnyPath) && target === n + '!') return true;
+              return false;
+            };
 
             return virtualizer.getVirtualItems().map((vItem) => {
               const node = flatNodes[vItem.index];
-              const isSelected = normCurrent === node.path;
+              const isSelected = normSelected
+                ? pathMatches(node.path, true)
+                : (normCurrent ? pathMatches(node.path, false) : false);
               // An archive is "active" if it's the root of the current navigation path
-              const isActiveArchive = node.isArchive && normCurrent && isArchiveOpened(normCurrent) && normCurrent.startsWith(node.path + '!');
+              const isActiveArchive = node.isArchive && normCurrent && isArchiveOpened(normCurrent as AnyPath) && normCurrent.startsWith(node.path + '!');
 
               return (
                 <TreeItemRow
@@ -325,6 +370,7 @@ export function FolderTree() {
                   isActiveArchive={!!isActiveArchive}
                   isExpanded={!!((expandedPaths as any)[node.id] || (node.isFavoriteHeader && favExpanded))}
                   onToggleFav={handleToggleFav}
+                  setSelectedTreePath={setSelectedTreePath}
                   // Optimization: Pass necessary state from parent to avoid per-row store subscriptions
                   loaded={!!treeChildren[node.path as AnyPath]}
                   isLoading={!!loadingPaths[node.path as AnyPath]}
@@ -378,6 +424,7 @@ const TreeItemRow = React.memo(function TreeItemRow({
   isActiveArchive,
   isExpanded,
   onToggleFav,
+  setSelectedTreePath,
   loaded,
   isLoading,
   hasChildren
@@ -388,6 +435,7 @@ const TreeItemRow = React.memo(function TreeItemRow({
   isActiveArchive: boolean;
   isExpanded: boolean;
   onToggleFav: () => void;
+  setSelectedTreePath: (path: string | null) => void;
   loaded: boolean;
   isLoading: boolean;
   hasChildren: boolean;
@@ -412,6 +460,7 @@ const TreeItemRow = React.memo(function TreeItemRow({
   const setHoveredItem = useLayoutStore((s) => s.setHoveredItem);
 
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const clickDelayTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const isExpandable = node.isArchive || !loaded || hasChildren || node.isFavoriteHeader;
 
@@ -429,9 +478,10 @@ const TreeItemRow = React.memo(function TreeItemRow({
     toggleExpand(node.id);
 
     const lookupPath = node.isArchive ? node.path + '!' : node.path;
+    const wasExpanding = !isExpanded;
 
-    if (node.isArchive) {
-      loadDirectory(node.path);
+    if (node.isArchive && wasExpanding) {
+      loadDirectory(node.path, { skipReveal: true });
     }
 
     // Critical Fix: If it's a virtual root and we are expanding, 
@@ -445,19 +495,41 @@ const TreeItemRow = React.memo(function TreeItemRow({
   };
 
   const handleClick = () => {
-    setActiveTreePrefix(node.prefix);
-    if (node.isFavoriteHeader) {
-      handleExpand();
-      return;
+    if (clickDelayTimerRef.current) {
+      clearTimeout(clickDelayTimerRef.current);
+      clickDelayTimerRef.current = null;
     }
-    // 展開中だったらクリックで折りたたむ
-    if (isExpandable && isExpanded) {
-      toggleExpand(node.id);
-      return;
-    }
-    loadDirectory(node.path);
-    if (node.isArchive || node.isVirtual) handleExpand();
+    const runClickAction = () => {
+      setActiveTreePrefix(node.prefix);
+      if (node.isFavoriteHeader) {
+        handleExpand();
+        return;
+      }
+      setSelectedTreePath(node.path);
+      if (!node.isFavoriteHeader && !node.isVirtual) loadDirectory(node.path, { skipReveal: true });
+    };
+    clickDelayTimerRef.current = setTimeout(runClickAction, 250);
   };
+
+  const handleDoubleClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (clickDelayTimerRef.current) {
+      clearTimeout(clickDelayTimerRef.current);
+      clickDelayTimerRef.current = null;
+    }
+    if (node.isFavoriteHeader) return;
+    if (isExpandable) {
+      const willExpand = !isExpanded;
+      handleExpand(e);
+      if (willExpand && !node.isFavoriteHeader && !node.isVirtual && !node.isArchive) loadDirectory(node.path, { skipReveal: true });
+    }
+    setSelectedTreePath(null);
+  };
+
+  useEffect(() => () => {
+    if (clickDelayTimerRef.current) clearTimeout(clickDelayTimerRef.current);
+  }, []);
 
   const handleContextMenu = (e: React.MouseEvent) => {
     if (node.isFavoriteHeader || node.isVirtual) return;
@@ -555,21 +627,20 @@ const TreeItemRow = React.memo(function TreeItemRow({
           )}
         </div>
 
+        <span
+          className={`tree-expand ${isExpandable ? '' : 'empty'}`}
+          onClick={isExpandable ? handleExpand : undefined}
+          role="button"
+          style={{ marginRight: 6 }}
+        >
+          {isExpandable ? (isExpanded ? '-' : '+') : ' '}
+        </span>
         <div
-          className={`tree-item-content ${isSelected ? 'selected' : ''} ${isActiveArchive ? 'active-archive' : ''}`}
-          onClick={handleClick}
+          className="tree-item-content"
           onContextMenu={handleContextMenu}
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
         >
-          <span
-            className={`tree-expand ${isExpandable ? '' : 'empty'}`}
-            onClick={isExpandable ? handleExpand : undefined}
-            role="button"
-            style={{ marginRight: 6 }}
-          >
-            {isExpandable ? (isExpanded ? '-' : '+') : ' '}
-          </span>
           {node.isFavoriteHeader ? (
             <Heart size={14} style={{ marginRight: 6, color: '#ef4444' }} fill="#ef4444" />
           ) : node.specialFolderType ? (
@@ -599,11 +670,15 @@ const TreeItemRow = React.memo(function TreeItemRow({
               onBlur={(e) => handleRenameSubmit(e.currentTarget.value)}
             />
           ) : (
-            <span className="tree-name">{node.name}</span>
+            <span
+              className={`tree-name ${isSelected ? 'selected' : ''} ${isActiveArchive ? 'active-archive' : ''}`}
+              onClick={handleClick}
+              onDoubleClick={handleDoubleClick}
+            >
+              {node.name}
+            </span>
           )}
         </div>
-
-        <div className="tree-item-spacer" aria-hidden="true" />
       </div>
       {contextMenu && (
         <FolderContextMenu

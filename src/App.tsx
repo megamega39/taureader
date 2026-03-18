@@ -1,9 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { invoke } from '@tauri-apps/api/core';
-import { useViewerStore } from './stores/viewerStore';
 import { useLayoutStore } from './stores/layoutStore';
-import { useSettingsStore } from './stores/settingsStore';
 import { ResizableDivider } from './components/ResizableDivider';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PersistenceManager } from './components/PersistenceManager';
@@ -66,27 +64,11 @@ export default function App() {
   // Note: useIpcMenuHandlers will need significant adjustment or stubbing
   useIpcMenuHandlers(handleToggleFullscreen, setShowSettings, setShowHelp);
 
-  // Slideshow Logic
-  const goNext = useViewerStore((s) => s.goNext);
-  const slideshowActive = useViewerStore((s) => s.slideshowActive);
-  const slideshowInterval = useSettingsStore((s) => s.slideshowInterval);
-
-  useEffect(() => {
-    if (!slideshowActive) return;
-    const timer = setInterval(() => {
-      goNext();
-    }, slideshowInterval * 1000);
-    return () => clearInterval(timer);
-  }, [slideshowActive, slideshowInterval, goNext]);
-
   if (isPreviewFullscreen) {
     return (
       <ErrorBoundary>
         <PersistenceManager />
-        <div
-          className={styles.fullscreenRoot}
-          onDoubleClick={handleToggleFullscreen}
-        >
+        <div className={styles.fullscreenRoot}>
           <MediaView />
         </div>
       </ErrorBoundary>

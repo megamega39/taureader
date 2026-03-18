@@ -139,16 +139,11 @@ useFavoriteStore.subscribe((state, prevState) => {
 });
 
 // Coordinate: Navigation changed -> Tree Reveal & Watcher
+// Note: revealPath is called from loadDirectory (and PersistenceManager). Do not duplicate here to avoid races.
 useNavigationStore.subscribe((state, prevState) => {
   if (state.currentPath && state.currentPath !== prevState.currentPath) {
-    const appState = useAppStore.getState();
     const strPath = state.currentPath as string;
     const norm = strPath.toLowerCase();
-
-    // Skip reveal during restoration to avoid inconsistent states (PC vs Favorites)
-    if (!appState.isRestoring && norm !== 'pc' && norm !== 'network') {
-      useTreeStore.getState().revealPath(state.currentPath);
-    }
 
     if (!strPath.includes('!') && norm !== 'pc' && norm !== 'network') {
       FileSystemAPI.watchDirectory(strPath);
@@ -162,15 +157,18 @@ useNavigationStore.subscribe((state, prevState) => {
   if (state.entries !== prevState.entries && state.currentPath) {
     const { entries, currentPath } = state;
 
-    // Sync Tree
-    useTreeStore.setState((s: any) => ({
-      treeChildren: {
-        ...s.treeChildren,
-        [currentPath as any]: entries
-          .filter(e => e.isDirectory || e.isArchive)
-          .map(e => ({ name: e.name, path: e.path, isDirectory: e.isDirectory, isArchive: e.isArchive }))
-      }
-    }));
+    // Sync Tree: entries が空（再読込中）のときは既存の treeChildren を保持してチラつきを防ぐ
+    const dirEntries = entries
+      .filter(e => e.isDirectory || e.isArchive)
+      .map(e => ({ name: e.name, path: e.path, isDirectory: e.isDirectory, isArchive: e.isArchive }));
+    if (dirEntries.length > 0) {
+      useTreeStore.setState((s: any) => ({
+        treeChildren: {
+          ...s.treeChildren,
+          [currentPath as any]: dirEntries
+        }
+      }));
+    }
 
     // Sync Media
     const mediaEntries = entries.filter(isMediaEntry);

@@ -32,8 +32,6 @@ export interface ViewerState {
   wrapNavigation: boolean;
   history: HistoryEntry[];
   historyIndex: number;
-  slideshowActive: boolean;
-  slideshowInterval: number;
   favorites: FavoriteEntry[];
   isHydrated: boolean;
   isRestoring: boolean;
@@ -61,8 +59,6 @@ export interface ViewerState {
   refreshTreeChildren: (path: string) => void;
   ensureImageDimension: (path: string, url: string) => void;
   setImageDimensions: (path: string, dims: ImageDimensions) => void;
-  setSlideshowActive: (v: boolean) => void;
-  setSlideshowInterval: (v: number) => void;
   addFavorite: (path: string, name: string) => void;
   removeFavorite: (path: string) => void;
   isFavorite: (path: string) => boolean;

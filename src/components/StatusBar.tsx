@@ -3,6 +3,7 @@ import { useAppStore } from '../stores/appStore';
 import { useNavigationStore } from '../stores/navigationStore';
 import { useMediaStore } from '../stores/mediaStore';
 import { useSettingsStore } from '../stores/settingsStore';
+import { useLayoutStore } from '../stores/layoutStore';
 import { useMediaCacheStore } from '../stores/mediaCacheStore';
 import { normalizePath } from '../stores/viewerStore.utils';
 import styles from './StatusBar.module.css';
@@ -44,6 +45,7 @@ export const StatusBar = memo(() => {
   );
 
   const scaleMode = useSettingsStore((s) => s.scaleMode);
+  const zoomLevel = useLayoutStore((s) => s.zoomLevel);
 
   const entry = selectedEntry();
   const { pos, total } = getSelectedPosition();
@@ -94,6 +96,7 @@ export const StatusBar = memo(() => {
           </span>
         )}
         <span className={styles.scale}>
+          {zoomLevel !== 1 ? `${Math.round(zoomLevel * 100)}% · ` : ''}
           {scaleMode === 'fit-window' && t('statusBar.scaleFitWindow')}
           {scaleMode === 'fit-width' && t('statusBar.scaleFitWidth')}
           {scaleMode === 'fit-height' && t('statusBar.scaleFitHeight')}

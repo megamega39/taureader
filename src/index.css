@@ -491,26 +491,11 @@ body,
 .tree-item-content {
   display: flex;
   align-items: center;
-  flex: 0 0 auto;
-  min-width: min-content;
-  cursor: pointer;
+  flex: 1;
+  min-width: 0;
   padding: 0 2px;
   margin: 0 -2px;
   border-radius: 2px;
-}
-
-.tree-item-content:hover {
-  background: #e8f4ff;
-}
-
-.tree-item-content.selected {
-  background: var(--bg-selection, #0078d4);
-  color: var(--text-selection, #fff);
-  font-weight: bold;
-}
-
-.tree-item-content.active-archive {
-  background: #e1f5fe;
 }
 
 .tree-item-spacer {
@@ -574,6 +559,23 @@ body,
   flex: 0 0 auto;
   white-space: nowrap;
   margin-left: 4px;
+  padding: 0 2px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+.tree-name:hover {
+  background: #e8f4ff;
+}
+
+.tree-name.selected {
+  background: var(--bg-selection, #0078d4);
+  color: var(--text-selection, #fff);
+  font-weight: bold;
+}
+
+.tree-name.active-archive {
+  background: #e1f5fe;
 }
 
 /* Folder Context Menu */

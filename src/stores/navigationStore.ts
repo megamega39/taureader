@@ -16,7 +16,7 @@ export interface NavigationState {
   error: string | null;
   currentLoadId: number;
 
-  loadDirectory: (path: AnyPath | string, opts?: { pushHistory?: boolean; skipSelect?: boolean; selectedPath?: AnyPath }) => Promise<void>;
+  loadDirectory: (path: AnyPath | string, opts?: { pushHistory?: boolean; skipSelect?: boolean; selectedPath?: AnyPath; skipReveal?: boolean }) => Promise<void>;
   setCurrentPath: (path: AnyPath | null) => void;
   goBack: () => void;
   goForward: () => void;
@@ -135,7 +135,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
   },
 
   loadDirectory: async (path, opts = {}) => {
-    const { pushHistory = true } = opts;
+    const { pushHistory = true, skipReveal = false } = opts;
     const appStore = useAppStore.getState();
     const { currentLoadId } = get();
     const loadId = currentLoadId + 1;
@@ -184,8 +184,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
         path: normalizePath(e.path) as AnyPath
       }));
       set({ entries, isLoading: false, error: null });
-      // Synchronize tree
-      useTreeStore.getState().revealPath(resolvedPath);
+      if (!skipReveal) await useTreeStore.getState().revealPath(resolvedPath);
     } catch (err) {
       if (get().currentLoadId !== loadId) return;
       set({ entries: [], isLoading: false, error: err instanceof Error ? err.message : String(err) });
