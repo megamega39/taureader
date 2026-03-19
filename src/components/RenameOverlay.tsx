@@ -35,6 +35,7 @@ export function RenameOverlay({ initialValue, onSave, onCancel, title = '名前�
     }
   };
 
+  const portalRoot = document.getElementById('root') ?? document.body;
   return createPortal(
     <div className="rename-overlay-backdrop" onClick={onCancel}>
       <div className="rename-overlay-modal" onClick={(e) => e.stopPropagation()}>
@@ -61,6 +62,6 @@ export function RenameOverlay({ initialValue, onSave, onCancel, title = '名前�
         </div>
       </div>
     </div>,
-    document.body
+    portalRoot
   );
 }

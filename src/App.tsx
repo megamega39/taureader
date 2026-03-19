@@ -55,6 +55,13 @@ export default function App() {
 
   useSystemNotifications();
 
+  // 右クリック時の開発者モード（Inspect Element等）メニューを無効化
+  useEffect(() => {
+    const handler = (e: MouseEvent) => e.preventDefault();
+    document.addEventListener('contextmenu', handler);
+    return () => document.removeEventListener('contextmenu', handler);
+  }, []);
+
   const handleToggleFullscreen = useCallback(() => {
     togglePreviewFullscreen();
   }, [togglePreviewFullscreen]);

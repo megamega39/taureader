@@ -17,7 +17,18 @@ export function MediaAudio({ src, autoPlay, loop, onEnded }: Props) {
     useMediaLifecycle(audioRef, src, { loop });
 
     return (
-        <div className={styles.audioWrap}>
+        <div
+            className={styles.audioWrap}
+            style={{
+                width: '100%',
+                height: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                background: '#0a0a0a',
+                overflow: 'hidden',
+            }}
+        >
             <audio
                 ref={audioRef}
                 src={src}
@@ -27,11 +38,11 @@ export function MediaAudio({ src, autoPlay, loop, onEnded }: Props) {
                 onLoadedData={() => setIsReady(true)}
                 onEnded={onEnded}
                 className="media-audio"
-                style={{ 
-                    width: '100%', 
-                    maxWidth: 480,
+                style={{
+                    width: '100%',
+                    maxWidth: 640,
                     opacity: isReady ? 1 : 0,
-                    transition: 'opacity 0.2s'
+                    transition: 'opacity 0.2s',
                 }}
             />
         </div>

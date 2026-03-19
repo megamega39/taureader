@@ -5,8 +5,8 @@ import { useNavigationStore } from '../stores/navigationStore';
 import { useMediaStore } from '../stores/mediaStore';
 import { useLayoutStore, saveLayoutToStorage } from '../stores/layoutStore';
 import type { FileListSortBy, FileListColumnId } from '../stores/layoutStore';
-import { formatSize, formatMtime, getFileType } from '../utils/fileUtils';
-import { normalizePath, getParentPath } from '../stores/viewerStore.utils';
+import { formatSize, formatMtime, getFileType, shouldHideDeleteForFolder } from '../utils/fileUtils';
+import { normalizePath, getParentPath, isArchiveOpened } from '../stores/viewerStore.utils';
 import { FileIcon } from './FileIcon';
 import styles from './FileList.module.css';
 import { FileContextMenu } from './FileContextMenu';
@@ -230,39 +230,50 @@ export function FileList() {
   }, [loadDirectory]);
 
   const [editingPath, setEditingPath] = useState<string | null>(null);
-  const isVirtual = currentPath?.includes('!') ?? false;
+  const isVirtual = currentPath ? isArchiveOpened(currentPath) : false;
 
   const startRename = useCallback((path: string) => {
     setEditingPath(path);
   }, []);
 
-  const handleRenameSave = useCallback(async (oldPath: string, newName: string, isDir: boolean) => {
-    try {
-      if (!newName || newName === (oldPath.split(/[/\\]/).filter(Boolean).pop() || oldPath)) {
-        setEditingPath(null);
-        return;
-      }
-      const result = isDir
-        ? await FileSystemAPI.renameFolder(oldPath, newName)
-        : await FileSystemAPI.renameFile(oldPath, newName);
+  const handleRenameSave = useCallback(
+    async (oldPath: string, newName: string, isDir: boolean) => {
+      try {
+        if (!newName || newName === (oldPath.split(/[/\\]/).filter(Boolean).pop() || oldPath)) {
+          setEditingPath(null);
+          return;
+        }
+        const result = isDir
+          ? await FileSystemAPI.renameFolder(oldPath, newName)
+          : await FileSystemAPI.renameFile(oldPath, newName);
 
-      if (result.ok) {
-        window.dispatchEvent(new CustomEvent(isDir ? 'folder-renamed' : 'file-renamed', { detail: { path: oldPath, newName } }));
-      } else {
-        alert(result.error);
+        if (result.ok) {
+          const parent = getParentPath(oldPath);
+          const newPath = parent ? `${normalizePath(parent)}/${newName}` : newName;
+          setSelectedPath(newPath);
+          setSelectedPaths([newPath]);
+          window.dispatchEvent(
+            new CustomEvent(isDir ? 'folder-renamed' : 'file-renamed', {
+              detail: { path: oldPath, newName, newPath },
+            })
+          );
+        } else {
+          alert(result.error);
+        }
+      } catch (err) {
+        alert(err instanceof Error ? err.message : String(err));
       }
-    } catch (err) {
-      alert(err instanceof Error ? err.message : String(err));
-    }
-    setEditingPath(null);
-  }, []);
+      setEditingPath(null);
+    },
+    [setSelectedPath, setSelectedPaths]
+  );
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
       if (editingPath) return; // Disable shortcuts while editing
       if (e.key === 'F2') {
         const sel = sortedEntries.find((x) => x.path === selectedPath);
-        if (sel && !isVirtual && !sel.path.includes('!')) {
+        if (sel && !isVirtual && !isArchiveOpened(sel.path)) {
           e.preventDefault();
           startRename(sel.path);
         }
@@ -324,22 +335,37 @@ export function FileList() {
   };
 
   useEffect(() => {
-    const refresh = () => {
-      if (currentPath) loadDirectory(currentPath);
+    const refresh = (e?: Event) => {
+      let pathToLoad = currentPath;
+      if (e && e instanceof CustomEvent) {
+        const d = (e as CustomEvent<{ path?: string; newPath?: string }>).detail;
+        if (d?.newPath && currentPath) {
+          setSelectedPath(d.newPath);
+          setSelectedPaths([d.newPath]);
+          const normCurrent = normalizePath(currentPath);
+          const normOld = d.path ? normalizePath(d.path) : '';
+          if (normOld && (normCurrent === normOld || normCurrent.startsWith(normOld + '/') || normCurrent.startsWith(normOld + '!'))) {
+            pathToLoad = normCurrent === normOld ? d.newPath : d.newPath + normCurrent.slice(normOld.length);
+          }
+        }
+      }
+      if (pathToLoad) loadDirectory(pathToLoad);
     };
-    window.addEventListener('folder-renamed', refresh);
+    const onFolderRenamed = (e: Event) => refresh(e);
+    const onFileRenamed = (e: Event) => refresh(e);
+    window.addEventListener('folder-renamed', onFolderRenamed);
     window.addEventListener('folder-deleted', refresh);
-    window.addEventListener('file-renamed', refresh);
+    window.addEventListener('file-renamed', onFileRenamed);
     window.addEventListener('file-deleted', refresh);
     window.addEventListener('folder-created', refresh);
     return () => {
-      window.removeEventListener('folder-renamed', refresh);
+      window.removeEventListener('folder-renamed', onFolderRenamed);
       window.removeEventListener('folder-deleted', refresh);
-      window.removeEventListener('file-renamed', refresh);
+      window.removeEventListener('file-renamed', onFileRenamed);
       window.removeEventListener('file-deleted', refresh);
       window.removeEventListener('folder-created', refresh);
     };
-  }, [currentPath, loadDirectory]);
+  }, [currentPath, loadDirectory, setSelectedPath, setSelectedPaths]);
 
   return (
     <div className={styles.fileList} onKeyDown={handleKeyDown} tabIndex={0}>
@@ -401,7 +427,9 @@ export function FileList() {
             {error && (
               <div className={styles.errorOverlay} role="alert">
                 <div className={styles.errorContent}>
-                  <div className={styles.errorText}>{error}</div>
+                  <div className={styles.errorText}>
+                    {typeof error === 'string' ? error : (String(error) === '[object Object]' ? t('common.loadFailed') : String(error))}
+                  </div>
                   <button
                     className={styles.errorBackButton}
                     onClick={(e) => {
@@ -471,14 +499,8 @@ export function FileList() {
             path={contextMenu.entry.path}
             parentPath={currentPath}
             isVirtual={isVirtual}
+            hideDelete={shouldHideDeleteForFolder(contextMenu.entry.path)}
             onExpand={() => handleFolderExpandFromMenu(contextMenu.entry.path)}
-            onRequestRename={() => {
-              const itemPath = contextMenu.entry.path;
-              if (isVirtual || itemPath.includes('!') || contextMenu.entry.name.startsWith('7z')) return;
-              setSelectedPath(itemPath);
-              startRename(itemPath);
-              closeContextMenu();
-            }}
             onClose={closeContextMenu}
           />
         ) : (
@@ -488,13 +510,6 @@ export function FileList() {
             path={contextMenu.entry.path}
             parentPath={getParentPath(contextMenu.entry.path)}
             isVirtual={isVirtual}
-            onRequestRename={() => {
-              const itemPath = contextMenu.entry.path;
-              if (isVirtual || itemPath.includes('!') || contextMenu.entry.name.startsWith('7z')) return;
-              setSelectedPath(itemPath);
-              startRename(itemPath);
-              closeContextMenu();
-            }}
             onClose={closeContextMenu}
             onDeleted={handleFileDeleted}
             onRenamed={handleFileRenamed}
@@ -554,7 +569,7 @@ const FileListItem = memo(({
   return (
     <div
       data-path={entry.path}
-      className={`${styles.item} ${entry.isArchive ? styles.itemArchive : ''}`}
+      className={`${styles.item} ${entry.isArchive ? styles.itemArchive : ''} ${isSelected ? styles.itemSelected : ''}`}
       style={{
         position: 'absolute',
         top: 0,
@@ -563,9 +578,12 @@ const FileListItem = memo(({
         height: `${virtualItem.size}px`,
         transform: `translateY(${virtualItem.start}px)`,
       }}
+      onClick={(ev) => onSelect(entry, ev)}
+      onDoubleClick={() => onDoubleClick(entry)}
       onContextMenu={(ev) => onContextMenu(ev, entry)}
       onMouseEnter={handleMouseEnter}
       onMouseLeave={handleMouseLeave}
+      role="row"
     >
       <span className={styles.itemColIcon}>
         <FileIcon path={entry.path} isDirectory={entry.isDirectory} size={16} />
@@ -576,12 +594,8 @@ const FileListItem = memo(({
         return (
           <span
             key={colId}
-            className={`${styles.itemCol} ${isNameCol ? styles.itemColName : ''} ${isNameCol && isSelected ? styles.selected : ''}`}
+            className={`${styles.itemCol} ${isNameCol ? styles.itemColName : ''}`}
             style={{ width: w, minWidth: w }}
-            {...(isNameCol && {
-              onClick: (ev: React.MouseEvent) => onSelect(entry, ev),
-              onDoubleClick: () => onDoubleClick(entry),
-            })}
           >
             {isNameCol ? (
               editingPath === entry.path ? (

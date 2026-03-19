@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 import { PersistenceAPI, MenuAPI } from '../services/api';
+import { VALID_LANGUAGE_CODES } from '../i18n/constants';
+import type { LanguageCode } from '../i18n/constants';
 
 export type ViewMode = 'single' | 'spread' | 'auto';
 export type Binding = 'rtl' | 'ltr';
@@ -111,13 +113,17 @@ export const useSettingsStore = create<SettingsState>((set, get) => ({
         const raw = res.data;
         const data = raw[SETTINGS_KEY] as Partial<SettingsState> | undefined;
         if (data) {
+          const lang = data.language && VALID_LANGUAGE_CODES.has(data.language as LanguageCode)
+            ? data.language
+            : 'ja';
           set((s) => ({
             ...s,
             ...data,
+            language: lang,
             isHydrated: true,
           }));
           // Rebuild menu with loaded language
-          if (data.language) MenuAPI.rebuildMenu(data.language);
+          MenuAPI.rebuildMenu(lang);
         } else {
           set({ isHydrated: true });
         }

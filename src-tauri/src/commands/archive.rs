@@ -1,13 +1,35 @@
 use crate::{archive, archive_cache, error::Result, protocol, types::FileInfo};
 use tauri::{AppHandle, Manager};
 
+/// Strip UI prefix (pc-, special-, favorite-, network-) only when result is an absolute path.
+fn strip_path_prefix(p: &str) -> &str {
+    for prefix in ["pc-", "special-", "favorite-", "network-"] {
+        if p.starts_with(prefix) {
+            let rest = &p[prefix.len()..];
+            let rest_trim = rest.trim();
+            // Only strip if result looks like absolute path (e.g. "C:/..." or "//server/...")
+            if (rest_trim.len() >= 2
+                && rest_trim.as_bytes()[1] == b':'
+                && rest_trim.as_bytes().get(2).map_or(false, |&c| c == b'/' || c == b'\\'))
+                || rest_trim.starts_with("//")
+                || rest_trim.starts_with("\\\\")
+            {
+                return rest_trim;
+            }
+        }
+    }
+    p
+}
+
 #[tauri::command]
 pub async fn list_entries(app: AppHandle, path: String) -> Result<Vec<FileInfo>> {
     if path == "pc" {
         return super::fs::get_drives().await;
     }
 
-    if let Some((archive_path_str, inner_part)) = protocol::get_archive_parts(&path) {
+    let path_clean = strip_path_prefix(&path).to_string();
+
+    if let Some((archive_path_str, inner_part)) = protocol::get_archive_parts(&path_clean) {
         let mut current_inner = inner_part
             .replace('\\', "/")
             .trim_start_matches('/')
@@ -100,7 +122,7 @@ pub async fn list_entries(app: AppHandle, path: String) -> Result<Vec<FileInfo>>
         return Ok(filtered);
     }
 
-    let result = super::fs::list_directory_live(path.clone()).await?;
+    let result = super::fs::list_directory_live(path_clean).await?;
     let app_clone = app.clone();
     let result_clone = result.clone();
     tauri::async_runtime::spawn(async move {

@@ -4,7 +4,7 @@ import { callTauri, constructMediaUrl } from './base.api.ts';
 
 export const FileSystemAPI = {
   getDrives: () => callTauri<any[]>('get_drives'),
-  getNetworkResources: () => ({ ok: true as const, data: [] }),
+  getNetworkResources: () => callTauri<{ path: string; name: string; is_dir: boolean }[]>('get_network_resources'),
   getSpecialFolders: () => callTauri<{ name: string; path: string }[]>('get_special_folders'),
   listDirectory: async (path: string, _options?: any): Promise<Result<any[]>> => {
     const res = await callTauri<any[]>('list_entries', { path });

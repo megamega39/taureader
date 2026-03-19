@@ -1,0 +1,8 @@
+<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Back folder (red) - rightmost -->
+  <path d="M4 2.5C4 2.22386 4.22386 2 4.5 2H8L9.5 3.5H14C14.2761 3.5 14.5 3.72386 14.5 4V12C14.5 12.2761 14.2761 12.5 14 12.5H4.5C4.22386 12.5 4 12.2761 4 12V2.5Z" fill="#E53935" stroke="#B71C1C" stroke-width="0.5"/>
+  <!-- Middle folder (blue) -->
+  <path d="M2 2C2 1.72386 2.22386 1.5 2.5 1.5H6L7.5 3H11.5C11.7761 3 12 3.22386 12 3.5V11.5C12 11.7761 11.7761 12 11.5 12H2.5C2.22386 12 2 11.7761 2 11.5V2Z" fill="#1E88E5" stroke="#0D47A1" stroke-width="0.5"/>
+  <!-- Front folder (yellow) - leftmost -->
+  <path d="M0 1.5C0 1.22386 0.223858 1 0.5 1H4.5L6 2.5H9.5C9.77614 2.5 10 2.72386 10 3V10.5C10 10.7761 9.77614 11 9.5 11H0.5C0.223858 11 0 10.7761 0 10.5V1.5Z" fill="#F8D775" stroke="#C69E17" stroke-width="0.5"/>
+</svg>

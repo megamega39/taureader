@@ -1,0 +1,123 @@
+/* 本棚ノード用ラップ（tree-item-wrap を使わずグローバル border-left を回避） */
+.bookshelfNodeWrap {
+  display: block;
+}
+
+/* 本棚専用のツリー線（1要素1線で重複・ずれを防止） */
+.treeItemLines {
+  pointer-events: none;
+}
+.treeItemLineV {
+  position: absolute;
+  width: 1px;
+  border-left: 1px dotted #808080;
+  pointer-events: none;
+}
+.treeItemLineH {
+  position: absolute;
+  height: 1px;
+  border-top: 1px dotted #808080;
+  pointer-events: none;
+}
+.treeChildrenWithLine {
+  /* 子コンテナ: 垂直線はここで1本だけ描画 */
+}
+
+.headerWithActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.titleIcon {
+  flex-shrink: 0;
+  color: var(--text-secondary, #666);
+}
+.headerWithActions > span {
+  flex-shrink: 0;
+}
+
+.headerActions {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+.actionBtn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  font-size: 11px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  color: var(--text-main, #333);
+}
+
+.actionBtn:hover:not(:disabled) {
+  background: var(--bg-hover, #e8e8e8);
+  border-color: var(--border-main, #ccc);
+}
+
+.actionBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.addDropdown {
+  position: relative;
+}
+
+.addDropdownBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+}
+
+.addDropdownMenu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  margin-top: 2px;
+  padding: 4px 0;
+  min-width: 160px;
+  background: var(--bg-menu, #fff);
+  border: 1px solid var(--border-main, #ccc);
+  border-radius: 4px;
+  box-shadow: 2px 2px 8px rgba(0, 0, 0, 0.15);
+  z-index: 9999;
+}
+
+.addDropdownMenu button {
+  display: block;
+  width: 100%;
+  padding: 6px 12px;
+  font-size: 12px;
+  text-align: left;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.addDropdownMenu button:hover {
+  background: var(--bg-hover, #e8f4ff);
+}
+
+/* インラインリネーム入力（フォルダツリー・ファイル一覧と同様） */
+.renameInput {
+  flex: 1;
+  min-width: 60px;
+  padding: 2px 4px;
+  border: 1px solid var(--primary-color, #0078d7);
+  border-radius: 2px;
+  background: var(--bg-main, #fff);
+  color: var(--text-main, #333);
+  font-family: inherit;
+  font-size: inherit;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(0, 120, 215, 0.3);
+}
+

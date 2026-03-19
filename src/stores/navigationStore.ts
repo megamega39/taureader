@@ -2,6 +2,19 @@ import { create } from 'zustand';
 import { FileSystemAPI } from '../services/api';
 import { DirectoryEntry, HistoryEntry } from '../types';
 import { normalizePath, getParentPath, isArchiveOpened, ensureOpenedPath, splitArchivePath } from './viewerStore.utils';
+
+function stripPathPrefix(p: string): string {
+  for (const prefix of ['pc-', 'special-', 'favorite-', 'network-']) {
+    if (p.startsWith(prefix)) {
+      const rest = p.slice(prefix.length);
+      // Only strip if result looks like absolute path (avoid turning "special-Desktop" -> "Desktop")
+      if (/^[a-zA-Z]:[/\\]/.test(rest) || rest.startsWith('/') || rest.startsWith('\\\\')) {
+        return rest;
+      }
+    }
+  }
+  return p;
+}
 import { AnyPath } from '../types/paths';
 import { useAppStore } from './appStore';
 import { useSettingsStore } from './settingsStore';
@@ -143,24 +156,27 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
     set({ isLoading: true, error: null, currentLoadId: loadId });
 
     const normPath = normalizePath(path);
+    const normPathNoPrefix = stripPathPrefix(normPath);
+    const resolvedPath = ensureOpenedPath(normPathNoPrefix);
+    if (normPath !== normPathNoPrefix) {
+      console.debug('[loadDirectory] stripped prefix', { original: path, cleaned: normPathNoPrefix });
+    }
 
-    if (pushHistory && normPath !== get().currentPath) {
+    if (pushHistory && resolvedPath !== get().currentPath) {
       const { history, historyIndex } = get();
       const newHistory = history.slice(0, historyIndex + 1);
       let type: 'folder' | 'archive' | 'pc' | 'network' | 'other' = 'folder';
-      const strNorm = normPath as string;
+      const strNorm = resolvedPath as string;
       if (strNorm === 'pc') type = 'pc';
       else if (strNorm === 'network') type = 'network';
-      else if (isArchiveOpened(normPath)) type = 'archive';
-      
-      const name = strNorm === 'pc' ? 'PC' : 
+      else if (isArchiveOpened(resolvedPath)) type = 'archive';
+
+      const name = strNorm === 'pc' ? 'PC' :
                    strNorm === 'network' ? 'Network' :
                    (strNorm.split(/[/\\]/).pop() || strNorm).replace('!', '');
-      newHistory.push({ path: normPath, name, type });
+      newHistory.push({ path: resolvedPath, name, type });
       set({ history: newHistory, historyIndex: newHistory.length - 1 });
     }
-
-    const resolvedPath = ensureOpenedPath(normPath);
     set({ currentPath: resolvedPath, entries: [] });
 
     try {
@@ -174,7 +190,8 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
       }
 
       if (!result.ok) {
-        set({ entries: [], error: result.error || 'データの読み込みに失敗しました', isLoading: false });
+        const errMsg = typeof result.error === 'string' ? result.error : String(result.error);
+        set({ entries: [], error: errMsg || 'データの読み込みに失敗しました', isLoading: false });
         return;
       }
 

@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import { FolderTree } from '../FolderTree';
+import { BookshelfPanel } from '../BookshelfPanel';
 import { FileList } from '../FileList';
 import { ResizableDivider } from '../ResizableDivider';
 import { useLayoutStore } from '../../stores/layoutStore';
@@ -10,6 +11,7 @@ export const AppSidebar = memo(() => {
   const leftPaneWidth = useLayoutStore((s) => s.leftPaneWidth);
   const folderPaneHeight = useLayoutStore((s) => s.folderPaneHeight);
   const setFolderPaneHeight = useLayoutStore((s) => s.setFolderPaneHeight);
+  const showBookshelfPanel = useLayoutStore((s) => s.showBookshelfPanel);
   const sidebarFontSize = useSettingsStore((s) => s.sidebarFontSize);
 
   return (
@@ -27,7 +29,7 @@ export const AppSidebar = memo(() => {
           className={styles.appFolderPane}
           style={{ height: folderPaneHeight, minHeight: folderPaneHeight }}
         >
-          <FolderTree />
+          {showBookshelfPanel ? <BookshelfPanel /> : <FolderTree />}
         </div>
         <ResizableDivider
           orientation="vertical"

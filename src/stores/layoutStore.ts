@@ -48,6 +48,10 @@ interface LayoutState {
   setRestoring: (v: boolean) => void;
   setActiveTreePrefix: (p: string | null) => void;
 
+  // Bookshelf panel (Leeyes-style)
+  showBookshelfPanel: boolean;
+  toggleBookshelfPanel: () => void;
+
   // Hover Preview
   showHoverPreview: boolean;
   toggleHoverPreview: () => void;
@@ -148,6 +152,9 @@ export const useLayoutStore = create<LayoutState & { _lastExpandedWidth?: number
   hoveredPosition: null,
   setHoveredItem: (path, pos) => set({ hoveredPath: path, hoveredPosition: pos ?? null }),
 
+  showBookshelfPanel: false,
+  toggleBookshelfPanel: () => set((s) => ({ showBookshelfPanel: !s.showBookshelfPanel })),
+
   showHoverPreview: false, // Disabled by default
   toggleHoverPreview: () => set((s) => ({ showHoverPreview: !s.showHoverPreview })),
 
@@ -195,6 +202,7 @@ export async function saveLayoutToStorage(): Promise<void> {
     fileListColMtime,
     fileListViewMode,
     showHoverPreview,
+    showBookshelfPanel,
     activeTreePrefix,
   } = state;
 
@@ -211,6 +219,7 @@ export async function saveLayoutToStorage(): Promise<void> {
     fileListColMtime,
     fileListViewMode,
     showHoverPreview,
+    showBookshelfPanel,
     activeTreePrefix,
   };
 

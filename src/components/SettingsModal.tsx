@@ -3,7 +3,8 @@ import { useNavigationStore } from '../stores/navigationStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { ShortcutSettings } from './ShortcutSettings';
 import { ExternalToolSettings } from './ExternalToolSettings';
-import { useTranslation } from '../i18n';
+import { useTranslation, LANGUAGE_OPTIONS, VALID_LANGUAGE_CODES } from '../i18n';
+import type { LanguageCode } from '../i18n';
 
 interface Props {
     onClose: () => void;
@@ -20,7 +21,9 @@ export function SettingsModal({ onClose }: Props) {
 
     const [localRecursive, setLocalRecursive] = useState(settings.recursiveMedia);
     const [localWrap, setLocalWrap] = useState(settings.wrapNavigation);
-    const [localLanguage, setLocalLanguage] = useState(settings.language as 'ja' | 'en');
+    const [localLanguage, setLocalLanguage] = useState(
+        (VALID_LANGUAGE_CODES.has(settings.language as LanguageCode) ? settings.language : 'ja') as LanguageCode
+    );
     const [localAutoSpreadCover, setLocalAutoSpreadCover] = useState(settings.autoSpreadCover);
     const [localGridSize, setLocalGridSize] = useState(settings.gridThumbnailSize);
     const [localHoverSize, setLocalHoverSize] = useState(settings.hoverPreviewSize);
@@ -78,27 +81,18 @@ export function SettingsModal({ onClose }: Props) {
                             {/* 表示言語 */}
                             <section className="settings-section">
                                 <h3 className="settings-section-title">{t('settings.language')}</h3>
-                                <div className="settings-row">
-                                    <label className={`settings-radio-label ${localLanguage === 'ja' ? 'active' : ''}`}>
-                                        <input
-                                            type="radio"
-                                            name="language"
-                                            value="ja"
-                                            checked={localLanguage === 'ja'}
-                                            onChange={() => setLocalLanguage('ja')}
-                                        />
-                                        日本語 (Japanese)
-                                    </label>
-                                    <label className={`settings-radio-label ${localLanguage === 'en' ? 'active' : ''}`}>
-                                        <input
-                                            type="radio"
-                                            name="language"
-                                            value="en"
-                                            checked={localLanguage === 'en'}
-                                            onChange={() => setLocalLanguage('en')}
-                                        />
-                                        English
-                                    </label>
+                                <div className="settings-field">
+                                    <select
+                                        className="settings-select"
+                                        value={localLanguage}
+                                        onChange={(e) => setLocalLanguage(e.target.value as LanguageCode)}
+                                    >
+                                        {LANGUAGE_OPTIONS.map((opt) => (
+                                            <option key={opt.code} value={opt.code}>
+                                                {opt.label}
+                                            </option>
+                                        ))}
+                                    </select>
                                 </div>
                             </section>
 

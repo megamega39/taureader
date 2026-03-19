@@ -3,8 +3,9 @@ import { useNavigationStore } from './navigationStore';
 import { useTreeStore } from './treeStore';
 import { useMediaStore } from './mediaStore';
 import { useFavoriteStore } from './favoriteStore';
+import { useBookshelfStore } from './bookshelfStore';
 import { PersistenceAPI, FileSystemAPI } from '../services/api';
-import { VIEWER_KEY, isMediaEntry, normalizePath, ensureOpenedPath } from './viewerStore.utils';
+import { VIEWER_KEY, isMediaEntry, normalizePath, ensureOpenedPath, getParentPath } from './viewerStore.utils';
 import { toAnyPath } from '../types/paths';
 
 export type ViewerFacade = ReturnType<typeof useAppStore.getState> &
@@ -62,7 +63,13 @@ export async function loadViewerFromStorage(): Promise<void> {
       if (data) {
         if (data.historyIndex != null) useNavigationStore.setState({ historyIndex: data.historyIndex });
         if (Array.isArray(data.favorites)) useFavoriteStore.setState({ favorites: data.favorites });
-        if (data.expandedPaths) useTreeStore.setState({ expandedPaths: data.expandedPaths });
+        if (Array.isArray(data.bookshelfNodes)) {
+          useBookshelfStore.setState({
+            nodes: data.bookshelfNodes,
+            expandedIds: data.bookshelfExpandedIds ? new Set(data.bookshelfExpandedIds as string[]) : new Set(),
+          });
+        }
+        // expandedPaths は復元しない。revealPath が currentPath のアンセストルのみ展開する
         if (data.treeChildren && typeof data.treeChildren === 'object') {
           useTreeStore.setState({ treeChildren: { ...useTreeStore.getState().treeChildren, ...data.treeChildren } });
         }
@@ -94,7 +101,7 @@ export async function saveViewerToStorage(): Promise<void> {
 
   const expandedArr = Object.keys(tree.expandedPaths).filter((p) => tree.expandedPaths[p as any]);
   const treeChildrenForExpanded: Record<string, { name: string; path: string; isDirectory: boolean; isArchive: boolean }[]> = {};
-  const maxPaths = 80;
+  const maxPaths = 150;
 
   const toChildrenKey = (p: string): string => {
     let raw: string = p;
@@ -102,8 +109,28 @@ export async function saveViewerToStorage(): Promise<void> {
     return normalizePath(ensureOpenedPath(toAnyPath(raw)));
   };
 
-  for (let i = 0; i < Math.min(expandedArr.length, maxPaths); i++) {
-    const p = expandedArr[i];
+  const priorityPaths = new Set<string>();
+  const addAncestors = (path: string | null | undefined) => {
+    let p: string | null = path ? toChildrenKey(path) : null;
+    while (p) {
+      priorityPaths.add(p);
+      const next = getParentPath(toAnyPath(p));
+      p = next != null ? (normalizePath(ensureOpenedPath(toAnyPath(next))) as string) : null;
+    }
+  };
+  addAncestors(nav.currentPath != null ? String(nav.currentPath) : null);
+  for (const f of fav.favorites) addAncestors(f.path);
+
+  const orderedExpanded = [...expandedArr].sort((a, b) => {
+    const aPri = priorityPaths.has(toChildrenKey(a));
+    const bPri = priorityPaths.has(toChildrenKey(b));
+    if (aPri && !bPri) return -1;
+    if (!aPri && bPri) return 1;
+    return 0;
+  });
+
+  for (let i = 0; i < Math.min(orderedExpanded.length, maxPaths); i++) {
+    const p = orderedExpanded[i];
     const key = toChildrenKey(p);
     const children = tree.treeChildren[key as any];
     if (children && Array.isArray(children) && children.length > 0) {
@@ -116,6 +143,7 @@ export async function saveViewerToStorage(): Promise<void> {
     }
   }
 
+  const bookshelf = useBookshelfStore.getState();
   const data = {
     currentPath: nav.currentPath,
     selectedPath: media.selectedPath,
@@ -124,6 +152,8 @@ export async function saveViewerToStorage(): Promise<void> {
     favorites: fav.favorites,
     expandedPaths: tree.expandedPaths,
     treeChildren: treeChildrenForExpanded,
+    bookshelfNodes: bookshelf.nodes,
+    bookshelfExpandedIds: [...bookshelf.expandedIds],
   };
 
   await PersistenceAPI.saveStore({
@@ -134,6 +164,13 @@ export async function saveViewerToStorage(): Promise<void> {
 // Coordinate: Favorites change -> Save
 useFavoriteStore.subscribe((state, prevState) => {
   if (state.favorites !== prevState.favorites) {
+    saveViewerToStorage();
+  }
+});
+
+// Coordinate: Bookshelf change -> Save
+useBookshelfStore.subscribe((state, prevState) => {
+  if (state.nodes !== prevState.nodes || state.expandedIds !== prevState.expandedIds) {
     saveViewerToStorage();
   }
 });
@@ -182,8 +219,21 @@ useNavigationStore.subscribe((state, prevState) => {
       if (newSelected) {
         mediaStore.loadMedia(newSelected);
       }
-    } else {
-      useMediaStore.setState({ imageEntries: mediaEntries });
+    } else if (mediaEntries.length === 0) {
+      // 読み込み完了後に空フォルダの場合のみ表示をクリア（読み込み中は前の画像を維持してチラつき防止）
+      useMediaStore.setState(
+        state.isLoading
+          ? { imageEntries: mediaEntries }
+          : {
+              imageEntries: mediaEntries,
+              selectedPath: null,
+              selectedPaths: [],
+              selectedPathsSet: new Set(),
+              mediaBlobUrl: null,
+              mediaBlobUrls: [],
+              mediaType: null,
+            }
+      );
     }
   }
 });

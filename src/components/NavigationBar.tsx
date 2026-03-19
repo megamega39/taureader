@@ -1,5 +1,5 @@
 import { useState, useRef, memo } from 'react';
-import { ArrowLeft, ArrowRight, CornerLeftUp, RefreshCw, ChevronDown, LayoutGrid, List, Eye, EyeOff, Settings, HelpCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CornerLeftUp, RefreshCw, ChevronDown, LayoutGrid, List, Eye, EyeOff, Settings, HelpCircle, BookMarked } from 'lucide-react';
 import { useViewerStore } from '../stores/viewerStore';
 import { useLayoutStore, saveLayoutToStorage } from '../stores/layoutStore';
 import { HistoryDropdown } from './HistoryDropdown';
@@ -23,7 +23,7 @@ export const NavigationBar = memo(({ setShowSettings, setShowHelp }: NavigationB
         canGoUp,
     } = useViewerStore();
 
-    const { fileListViewMode, setFileListViewMode, showHoverPreview, toggleHoverPreview } = useLayoutStore();
+    const { fileListViewMode, setFileListViewMode, showHoverPreview, toggleHoverPreview, showBookshelfPanel, toggleBookshelfPanel } = useLayoutStore();
 
     const [backMenuOpen, setBackMenuOpen] = useState(false);
     const [forwardMenuOpen, setForwardMenuOpen] = useState(false);
@@ -96,6 +96,19 @@ export const NavigationBar = memo(({ setShowSettings, setShowHelp }: NavigationB
                     title={showHoverPreview ? t('navigation.disableHoverPreview') : t('navigation.enableHoverPreview')}
                 >
                     {showHoverPreview ? <Eye size={22} /> : <EyeOff size={22} />}
+                </button>
+
+                <div className={styles.sep} />
+
+                <button
+                    className={`${styles.navBtn} ${showBookshelfPanel ? styles.active : ''}`}
+                    onClick={() => {
+                        toggleBookshelfPanel();
+                        saveLayoutToStorage();
+                    }}
+                    title={t('tree.bookshelf')}
+                >
+                    <BookMarked size={22} />
                 </button>
 
                 <div className={styles.sep} />
