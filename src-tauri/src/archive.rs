@@ -158,9 +158,13 @@ impl<'a> ArchiveProvider for RarProvider<'a> {
         }
         let temp_hash = format!("{:x}", md5::compute(self.path.as_bytes()));
         let temp_dir = std::env::temp_dir().join(format!("taureader_rar_{}", temp_hash));
-        let _ = std::fs::create_dir_all(&temp_dir);
-        let archive = rar::Archive::extract_all(self.path, &temp_dir.to_string_lossy(), "")
-            .map_err(|e| AppError::Archive(e.to_string()))?;
+        std::fs::create_dir_all(&temp_dir)
+            .map_err(|e| AppError::Archive(format!("Failed to create temp dir: {}", e)))?;
+        let path_buf = Path::new(self.path).canonicalize()
+            .map_err(|e| AppError::Archive(format!("RAR file not found or inaccessible: {} ({})", self.path, e)))?;
+        let rar_path = path_buf.to_string_lossy();
+        let archive = rar::Archive::extract_all(&*rar_path, &temp_dir.to_string_lossy(), "")
+            .map_err(|e| AppError::Archive(format!("RAR extract failed for {:?}: {}", self.path, e)))?;
         cache.set_extraction_path(self.path.to_string(), temp_dir.clone());
         let mut entries = Vec::new();
         for e in &archive.files {
@@ -340,7 +344,10 @@ pub fn full_extract_to_temp(archive_path: &str, temp_root: &Path) -> Result<()> 
         sevenz_rust::decompress_file(archive_path, temp_root)
             .map_err(|e| AppError::Archive(e.to_string()))?;
     } else if lower.ends_with(".rar") || lower.ends_with(".cbr") {
-        let _ = rar::Archive::extract_all(archive_path, &temp_root.to_string_lossy(), "")
+        let path_buf = Path::new(archive_path).canonicalize()
+            .map_err(|e| AppError::Archive(format!("RAR file not found: {} ({})", archive_path, e)))?;
+        let rar_path = path_buf.to_string_lossy();
+        let _ = rar::Archive::extract_all(&*rar_path, &temp_root.to_string_lossy(), "")
             .map_err(|e| AppError::Archive(e.to_string()))?;
     } else {
         return Err(AppError::Unsupported(archive_path.to_string()));

@@ -1,6 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { FileSystemAPI, SystemAPI } from '../services/api';
+import { confirmDialog, FileSystemAPI, SystemAPI } from '../services/api';
+import { useBookshelfStore } from '../stores/bookshelfStore';
+import { isArchivePath, normalizePath } from '../stores/viewerStore.utils';
 import { useExternalToolStore } from '../stores/externalToolStore';
 import { RenameOverlay } from './RenameOverlay';
 import { useTranslation } from '../i18n';
@@ -30,19 +32,54 @@ export function FileContextMenu({
 }: FileContextMenuProps) {
   const { t } = useTranslation();
   const externalTools = useExternalToolStore((s) => s.tools);
+  const { addCategory, addItem, getCategoriesForMenu } = useBookshelfStore();
   const [showRename, setShowRename] = useState(false);
+  const [bookshelfSubmenuOpen, setBookshelfSubmenuOpen] = useState(false);
+  const [showCreateBookshelfOverlay, setShowCreateBookshelfOverlay] = useState(false);
+  const bookshelfSubmenuTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const categories = getCategoriesForMenu();
+  const itemName = path.split(/[/\\]/).filter(Boolean).pop() || path;
+  const isArchive = isArchivePath(path);
+
+  const handleAddToBookshelf = (categoryId: string | null) => {
+    addItem(categoryId, path, itemName, isArchive);
+    onClose();
+  };
+
+  const handleAddToNewBookshelf = () => {
+    setBookshelfSubmenuOpen(false);
+    setShowCreateBookshelfOverlay(true);
+  };
+
+  const onCreateBookshelfSave = (name: string) => {
+    if (!name.trim()) {
+      setShowCreateBookshelfOverlay(false);
+      onClose();
+      return;
+    }
+    const newId = addCategory(null, name.trim());
+    addItem(newId, path, itemName, isArchive);
+    setShowCreateBookshelfOverlay(false);
+    onClose();
+  };
   useEffect(() => {
     const h = () => onClose();
-    window.addEventListener('click', h);
-    window.addEventListener('contextmenu', h);
+    const tid = setTimeout(() => {
+      window.addEventListener('mousedown', h);
+      window.addEventListener('click', h);
+      window.addEventListener('contextmenu', h);
+    }, 0);
     return () => {
+      clearTimeout(tid);
+      window.removeEventListener('mousedown', h);
       window.removeEventListener('click', h);
       window.removeEventListener('contextmenu', h);
     };
   }, [onClose]);
 
   const handleOpenInExplorer = () => {
-    SystemAPI.openInExplorer(path);
+    SystemAPI.openInExplorer(path, false);
     onClose();
   };
 
@@ -56,8 +93,8 @@ export function FileContextMenu({
     onClose();
   };
 
-  const handleShowInExplorer = () => {
-    SystemAPI.showInExplorer(path);
+  const handleOpenWithDefault = () => {
+    SystemAPI.openWithDefaultApp(path);
     onClose();
   };
 
@@ -79,7 +116,8 @@ export function FileContextMenu({
       const result = await FileSystemAPI.renameFile(path, newName);
       if (result.ok) {
         onRenamed?.(path, newName);
-        window.dispatchEvent(new CustomEvent('file-renamed', { detail: { path, newName } }));
+        const newPath = parentPath ? `${normalizePath(parentPath)}/${newName}` : newName;
+        window.dispatchEvent(new CustomEvent('file-renamed', { detail: { path, newName, newPath } }));
       } else {
         alert(result.error);
       }
@@ -92,7 +130,11 @@ export function FileContextMenu({
 
   const handleDelete = async () => {
     try {
-      if (!window.confirm(t('dialog.confirmDeleteFile'))) {
+      const ok = await confirmDialog(t('dialog.confirmDeleteFile'), {
+        okLabel: t('contextMenu.delete'),
+        cancelLabel: t('common.cancel'),
+      });
+      if (!ok) {
         onClose();
         return;
       }
@@ -109,52 +151,120 @@ export function FileContextMenu({
     onClose();
   };
 
+  const menuItemProps = (handler: () => void) => ({
+    onMouseDown: (e: React.MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      handler();
+    },
+  });
+
+  const cancelBookshelfTimer = () => {
+    if (bookshelfSubmenuTimer.current) {
+      clearTimeout(bookshelfSubmenuTimer.current);
+      bookshelfSubmenuTimer.current = null;
+    }
+  };
+  const scheduleCloseSubmenu = () => {
+    cancelBookshelfTimer();
+    bookshelfSubmenuTimer.current = setTimeout(() => setBookshelfSubmenuOpen(false), 200);
+  };
+
+  const MenuItem = ({
+    label,
+    shortcut,
+    onClick,
+  }: { label: string; shortcut?: string; onClick: () => void }) => (
+    <div className="folder-context-menu-item" {...menuItemProps(onClick)}>
+      <span className="folder-context-menu-item-label">{label}</span>
+      {shortcut && <span className="folder-context-menu-item-shortcut">{shortcut}</span>}
+    </div>
+  );
+
   const menu = (
     <div
       className="file-context-menu folder-context-menu"
       style={{ left: x, top: y }}
+      onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="folder-context-menu-item" onClick={handleOpenInExplorer}>
-        {t('contextMenu.openInExplorer')}
-      </div>
-      <div className="folder-context-menu-sep" />
-      <div className="folder-context-menu-item" onClick={handleCopyPath}>
-        {t('contextMenu.copyPath')}
-      </div>
-      {parentPath && (
-        <div className="folder-context-menu-item" onClick={handleCopyParentPath}>
-          {t('contextMenu.copyParentPath')}
-        </div>
+      <MenuItem label={t('contextMenu.openInExplorer')} onClick={handleOpenInExplorer} />
+      <MenuItem label={t('contextMenu.openWithDefault')} onClick={handleOpenWithDefault} />
+      {externalTools.length > 0 && (
+        <>
+          <div className="folder-context-menu-sep" />
+          {externalTools.map((tool) => (
+            <MenuItem
+              key={tool.id}
+              label={t('contextMenu.openWith', { name: tool.name })}
+              onClick={async () => {
+                const result = await SystemAPI.openWithApp(path, tool.appPath);
+                if (!result.ok) alert(result.error);
+                onClose();
+              }}
+            />
+          ))}
+        </>
       )}
-      <div className="folder-context-menu-item" onClick={handleShowInExplorer}>
-        {t('contextMenu.showInExplorer')}
+      <div className="folder-context-menu-sep" />
+      <div
+        className="folder-context-menu-item-with-sub-wrapper"
+        onMouseEnter={() => {
+          cancelBookshelfTimer();
+          setBookshelfSubmenuOpen(true);
+        }}
+        onMouseLeave={scheduleCloseSubmenu}
+      >
+        <div className="folder-context-menu-item">
+          <span className="folder-context-menu-item-label">{t('bookshelf.addToBookshelf')}</span>
+          <span className="folder-context-menu-item-arrow">▶</span>
+        </div>
+        {bookshelfSubmenuOpen && (
+          <div
+            className="folder-context-submenu"
+            onMouseEnter={() => cancelBookshelfTimer()}
+            onMouseLeave={scheduleCloseSubmenu}
+          >
+            {categories.map((cat) => (
+              <div
+                key={cat.id}
+                className="folder-context-menu-item"
+                {...menuItemProps(() => handleAddToBookshelf(cat.id))}
+              >
+                <span className="folder-context-menu-item-label">{cat.displayName}</span>
+              </div>
+            ))}
+            {categories.length > 0 && <div className="folder-context-menu-sep" />}
+            <div
+              className="folder-context-menu-item"
+              {...menuItemProps(handleAddToNewBookshelf)}
+            >
+              <span className="folder-context-menu-item-label">{t('bookshelf.createNewCategory')}</span>
+            </div>
+          </div>
+        )}
       </div>
+      {showCreateBookshelfOverlay && (
+        <RenameOverlay
+          title={t('bookshelf.createCategoryTitle')}
+          initialValue={t('bookshelf.newCategoryDefaultName')}
+          onSave={onCreateBookshelfSave}
+          onCancel={() => {
+            setShowCreateBookshelfOverlay(false);
+            onClose();
+          }}
+        />
+      )}
+      <div className="folder-context-menu-sep" />
+      <MenuItem label={t('contextMenu.copyPath')} onClick={handleCopyPath} />
+      {parentPath && <MenuItem label={t('contextMenu.copyParentPath')} onClick={handleCopyParentPath} />}
       {!isVirtual && (
         <>
           <div className="folder-context-menu-sep" />
-          <div className="folder-context-menu-item" onClick={handleRename}>
-            {t('contextMenu.rename')}
-          </div>
-          <div className="folder-context-menu-item" onClick={handleDelete}>
-            {t('contextMenu.delete')}
-          </div>
+          <MenuItem label={t('contextMenu.rename')} onClick={handleRename} />
+          <MenuItem label={t('contextMenu.delete')} shortcut={t('contextMenu.deleteShortcut')} onClick={handleDelete} />
         </>
       )}
-      {externalTools.length > 0 && <div className="folder-context-menu-sep" />}
-      {externalTools.map((tool) => (
-        <div 
-          key={tool.id} 
-          className="folder-context-menu-item" 
-          onClick={async () => {
-            const result = await SystemAPI.openWithApp(path, tool.appPath);
-            if (!result.ok) alert(result.error);
-            onClose();
-          }}
-        >
-          {t('contextMenu.openWith', { name: tool.name })}
-        </div>
-      ))}
       {showRename && (
         <RenameOverlay
           initialValue={path.split(/[/\\]/).filter(Boolean).pop() || path}
@@ -168,5 +278,6 @@ export function FileContextMenu({
     </div>
   );
 
-  return createPortal(menu, document.body);
+  const portalRoot = document.getElementById('root') ?? document.body;
+  return createPortal(menu, portalRoot);
 }

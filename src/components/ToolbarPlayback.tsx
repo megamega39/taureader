@@ -1,5 +1,5 @@
 import { Repeat } from 'lucide-react';
-import { useViewerStore } from '../stores/viewerStore';
+import { useMediaStore } from '../stores/mediaStore';
 import { useMediaPlayerStore } from '../stores/mediaPlayerStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import styles from './ViewerToolbar.module.css';
@@ -7,7 +7,7 @@ import { useTranslation } from '../i18n';
 
 export function ToolbarPlayback() {
     const { t } = useTranslation();
-    const { mediaType } = useViewerStore();
+    const mediaType = useMediaStore((s) => s.mediaType);
     const {
         loopEnabled,
         toggleLoop,

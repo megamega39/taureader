@@ -57,3 +57,14 @@ export function getFileType(entry: DirectoryEntry | null | undefined, t: (key: s
 }
 
 // getParentPath is now unified in viewerStore.utils.ts
+
+/** PC・ドライブ・特殊フォルダ（Desktop/Documents/Downloads等）では削除を出さない */
+export function shouldHideDeleteForFolder(path: string, specialFolderType?: string): boolean {
+  if (!path) return false;
+  const p = path.replace(/\//g, '\\');
+  if (p === 'pc' || p.toLowerCase() === 'network') return true;
+  if (specialFolderType) return true; // ルート: Desktop, Documents, Downloads, Pictures, Videos, PC
+  if (/^[A-Za-z]:[\\]?$/.test(p)) return true; // C:\, D:\, etc.
+  if (/[\\](Desktop|Documents|Downloads|Pictures|Videos)$/i.test(p)) return true;
+  return false;
+}

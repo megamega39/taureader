@@ -90,17 +90,22 @@
   line-height: var(--row-height);
   color: var(--text-main);
   white-space: nowrap;
+  cursor: pointer;
 }
 
-.itemColName:hover {
+.itemSelected {
+  background: var(--accent-bg-selection);
+  color: var(--accent-text-selection);
+}
+
+.item:hover {
   background: var(--win-bg-light);
 }
 
-.itemCol.selected {
-  background: var(--accent-bg-selection);
-  color: var(--accent-text-selection);
-  border-radius: 2px;
+.itemSelected:hover {
+  background: var(--accent-bg-selection-light);
 }
+
 
 .itemCol {
   padding: 0 4px;

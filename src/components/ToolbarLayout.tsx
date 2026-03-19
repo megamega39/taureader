@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useSettingsStore } from '../stores/settingsStore';
 import { useLayoutStore } from '../stores/layoutStore';
+import { useMediaStore } from '../stores/mediaStore';
 import styles from './ViewerToolbar.module.css';
 import { useTranslation } from '../i18n';
 
@@ -27,8 +28,13 @@ export function ToolbarLayout() {
         setBinding,
     } = useSettingsStore();
     const { zoomIn, zoomOut, zoomReset, zoomLevel } = useLayoutStore();
+    const mediaType = useMediaStore((s) => s.mediaType);
+    const showZoom = mediaType !== 'video' && mediaType !== 'audio';
+    const showImageLayout = mediaType === 'image';
     return (
         <div className={`${styles.btnGroup} ${styles.right}`}>
+            {showImageLayout && (
+            <>
             {/* スケーリング */}
             <button
                 onClick={() => setScaleMode('fit-window')}
@@ -59,23 +65,25 @@ export function ToolbarLayout() {
                 <Maximize2 size={18} />
             </button>
 
-            <div className={styles.sep} />
-
-            <button onClick={zoomIn} title={t('shortcuts.zoomIn')} className={styles.btn}>
-                <ZoomIn size={18} />
-            </button>
-            <button onClick={zoomOut} title={t('shortcuts.zoomOut')} className={styles.btn}>
-                <ZoomOut size={18} />
-            </button>
-            <button
-                onClick={zoomReset}
-                title={t('shortcuts.zoomReset')}
-                className={`${styles.btn} ${styles.btnSm} ${styles.btnZoomLevel} ${zoomLevel === 1 ? styles.btnActive : ''}`}
-            >
-                {Math.round(zoomLevel * 100)}%
-            </button>
-
-            <div className={styles.sep} />
+            {showZoom && (
+                <>
+                    <div className={styles.sep} />
+                    <button onClick={zoomIn} title={t('shortcuts.zoomIn')} className={styles.btn}>
+                        <ZoomIn size={18} />
+                    </button>
+                    <button onClick={zoomOut} title={t('shortcuts.zoomOut')} className={styles.btn}>
+                        <ZoomOut size={18} />
+                    </button>
+                    <button
+                        onClick={zoomReset}
+                        title={t('shortcuts.zoomReset')}
+                        className={`${styles.btn} ${styles.btnSm} ${styles.btnZoomLevel} ${zoomLevel === 1 ? styles.btnActive : ''}`}
+                    >
+                        {Math.round(zoomLevel * 100)}%
+                    </button>
+                    <div className={styles.sep} />
+                </>
+            )}
 
             {/* 綴じ方向 */}
             <button
@@ -111,6 +119,8 @@ export function ToolbarLayout() {
             >
                 <BookOpen size={18} />
             </button>
+            </>
+            )}
         </div>
     );
 }

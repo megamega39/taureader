@@ -1,13 +1,22 @@
 import { invoke } from '@tauri-apps/api/core';
 import { Result } from '../types/result';
 
+function toErrorMessage(e: unknown): string {
+  if (typeof e === 'string') return e;
+  if (e && typeof e === 'object' && 'message' in e && typeof (e as any).message === 'string') {
+    return (e as any).message;
+  }
+  const s = String(e);
+  return s === '[object Object]' ? '読み込めません' : s;
+}
+
 export async function callTauri<T>(cmd: string, args?: any): Promise<Result<T>> {
   try {
     const data = await invoke<T>(cmd, args);
     return { ok: true, data };
   } catch (e) {
     console.error(`[API] ${cmd} error:`, e);
-    return { ok: false, error: String(e) };
+    return { ok: false, error: toErrorMessage(e) };
   }
 }
 

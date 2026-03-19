@@ -28,6 +28,14 @@ pub async fn get_drives() -> Result<Vec<FileInfo>> {
 }
 
 #[tauri::command]
+pub async fn get_network_resources() -> Result<Vec<FileInfo>> {
+    #[cfg(target_os = "windows")]
+    return crate::network::get_network_resources_impl();
+    #[cfg(not(target_os = "windows"))]
+    return Ok(Vec::new());
+}
+
+#[tauri::command]
 pub async fn get_special_folders(app: AppHandle) -> Result<Vec<FileInfo>> {
     let mut folders = Vec::new();
     let resolver = app.path();
@@ -67,8 +75,23 @@ pub async fn get_special_folders(app: AppHandle) -> Result<Vec<FileInfo>> {
     Ok(folders)
 }
 
+/// On Windows, "C:" without trailing slash fails read_dir. Normalize to "C:\\".
+#[cfg(windows)]
+fn path_for_read_dir(p: &str) -> std::borrow::Cow<'_, str> {
+    if p.len() == 2 && p.as_bytes()[1] == b':' && p.as_bytes()[0].is_ascii_alphabetic() {
+        return std::borrow::Cow::Owned(format!("{}\\", p));
+    }
+    std::borrow::Cow::Borrowed(p)
+}
+
+#[cfg(not(windows))]
+fn path_for_read_dir(p: &str) -> std::borrow::Cow<'_, str> {
+    std::borrow::Cow::Borrowed(p)
+}
+
 #[tauri::command]
 pub async fn list_directory_live(path: String) -> Result<Vec<FileInfo>> {
+    let path = path_for_read_dir(&path).to_string();
     let entries = std::fs::read_dir(&path)?;
     let mut files = Vec::new();
     for entry in entries {
@@ -135,6 +158,56 @@ pub async fn list_files(app: AppHandle, parent_path: String) -> Result<Vec<FileI
     });
 
     Ok(files)
+}
+
+#[tauri::command]
+pub async fn rename_file(path: String, new_name: String) -> Result<()> {
+    let p = Path::new(&path);
+    if !p.exists() {
+        return Err(crate::error::AppError::from(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("Not found: {}", path),
+        )));
+    }
+    let parent = p
+        .parent()
+        .ok_or_else(|| crate::error::AppError::from(std::io::Error::new(std::io::ErrorKind::InvalidInput, "No parent path")))?;
+    let new_path = parent.join(&new_name);
+    if new_path.exists() {
+        return Err(crate::error::AppError::from(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            format!("Already exists: {}", new_name),
+        )));
+    }
+    std::fs::rename(&path, &new_path).map_err(|e| e.into())
+}
+
+#[tauri::command]
+pub async fn create_dir(path: String) -> Result<()> {
+    if Path::new(&path).exists() {
+        return Err(crate::error::AppError::from(std::io::Error::new(
+            std::io::ErrorKind::AlreadyExists,
+            format!("Already exists: {}", path),
+        )));
+    }
+    std::fs::create_dir_all(&path).map_err(|e| e.into())
+}
+
+#[tauri::command]
+pub async fn delete_file(path: String) -> Result<()> {
+    let p = Path::new(&path);
+    if !p.exists() {
+        return Err(crate::error::AppError::from(std::io::Error::new(
+            std::io::ErrorKind::NotFound,
+            format!("File or folder not found: {}", path),
+        )));
+    }
+    trash::delete(&path).map_err(|e| {
+        crate::error::AppError::from(std::io::Error::new(
+            std::io::ErrorKind::Other,
+            format!("Failed to move to recycle bin: {}", e),
+        ))
+    })
 }
 
 #[tauri::command]

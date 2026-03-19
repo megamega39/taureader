@@ -105,8 +105,18 @@ pub fn is_video_ext(path: &str) -> bool {
         || l.ends_with(".m4v")
 }
 
+pub fn is_audio_ext(path: &str) -> bool {
+    let l = path.to_lowercase();
+    l.ends_with(".mp3")
+        || l.ends_with(".wav")
+        || l.ends_with(".ogg")
+        || l.ends_with(".flac")
+        || l.ends_with(".m4a")
+        || l.ends_with(".aac")
+}
+
 pub fn is_supported_content(path: &str) -> bool {
-    is_image_ext(path) || is_archive_ext(path) || is_video_ext(path)
+    is_image_ext(path) || is_archive_ext(path) || is_video_ext(path) || is_audio_ext(path)
 }
 
 fn build_response(

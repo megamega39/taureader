@@ -6,6 +6,7 @@ import { useFavoriteStore } from '../stores/favoriteStore';
 import { useNavigationStore } from '../stores/navigationStore';
 import { useAppStore } from '../stores/appStore';
 import { normalizePath, isArchivePath, getParentPath, isArchiveOpened } from '../stores/viewerStore.utils';
+import { shouldHideDeleteForFolder } from '../utils/fileUtils';
 import { FileIcon } from './FileIcon';
 import { useLayoutStore } from '../stores/layoutStore';
 import { FolderContextMenu } from './FolderContextMenu';
@@ -73,7 +74,7 @@ export function FolderTree() {
     }))
   );
 
-  const [favExpanded, setFavExpanded] = useState(true);
+  const [favExpanded, setFavExpanded] = useState(false);
   const handleToggleFav = useCallback(() => setFavExpanded(prev => !prev), []);
 
   // Flatten the tree for virtualization
@@ -231,11 +232,60 @@ export function FolderTree() {
   );
   const lastProcessedSession = useRef<number>(-1);
   const lastAttemptedAncestor = useRef<string | null>(null);
+  const userHasManuallyScrolled = useRef(false);
+  const isProgrammaticScroll = useRef(false);
   const activeTreePrefix = useLayoutStore((s) => s.activeTreePrefix);
 
-  // Auto-scroll to active item
   useEffect(() => {
-    if (!currentPath || !isHydrated) return;
+    userHasManuallyScrolled.current = false;
+  }, [currentPath, currentLoadId]);
+
+  const handleTreeScroll = useCallback(() => {
+    if (!isProgrammaticScroll.current) {
+      userHasManuallyScrolled.current = true;
+    }
+  }, []);
+
+  // Auto-scroll to active item (and to selected item after rename)
+  useEffect(() => {
+    if (!isHydrated) return;
+
+    if (userHasManuallyScrolled.current) return;
+
+    // Scroll to selected item when it's set (e.g. after rename) and different from current path
+    const normSelected = selectedTreePath ? normalizePath(selectedTreePath).toLowerCase() : null;
+    if (normSelected && flatNodes.some((n) => normalizePath(n.path).toLowerCase() === normSelected)) {
+      const pathEquals = (nodePath: string, target: string) => {
+        const nNorm = normalizePath(nodePath).toLowerCase();
+        if (nNorm === target) return true;
+        if (isArchivePath(nNorm as AnyPath) && target === nNorm + '!') return true;
+        return false;
+      };
+      const idx = flatNodes.findIndex((n) => pathEquals(n.path, normSelected));
+      if (idx >= 0) {
+        const container = parentRef.current;
+        if (container && container.offsetHeight > 0) {
+          const ROW_H = 22;
+          const targetTop = idx * ROW_H;
+          const targetBottom = targetTop + ROW_H;
+          const h = container.offsetHeight;
+          const scrollTop = container.scrollTop;
+          const viewBottom = scrollTop + h;
+          const margin = ROW_H;
+          if (targetTop < scrollTop + margin || targetBottom > viewBottom - margin) {
+            isProgrammaticScroll.current = true;
+            const targetScroll = Math.max(0, Math.min(targetTop - margin, container.scrollHeight - h));
+            container.scrollTop = targetScroll;
+            virtualizer.scrollToOffset(targetScroll);
+            requestAnimationFrame(() => { isProgrammaticScroll.current = false; });
+            virtualizer.calculateRange();
+          }
+        }
+        return;
+      }
+    }
+
+    if (!currentPath) return;
 
     // If the user is actively scrolling and we already successfully reached the exact target for this session, stay quiet.
     if (virtualizer.isScrolling && lastProcessedSession.current === currentLoadId) return;
@@ -303,8 +353,10 @@ export function FolderTree() {
         targetTop + ROW_HEIGHT - h + margin,
         container.scrollHeight - h
       ));
+      isProgrammaticScroll.current = true;
       container.scrollTop = targetScroll;
       virtualizer.scrollToOffset(targetScroll);
+      requestAnimationFrame(() => { isProgrammaticScroll.current = false; });
       virtualizer.calculateRange();
       if (result.isExact) {
         lastProcessedSession.current = currentLoadId;
@@ -321,7 +373,7 @@ export function FolderTree() {
 
     const timer = setTimeout(performScroll, 50);
     return () => clearTimeout(timer);
-  }, [currentPath, currentLoadId, activeTreePrefix, virtualizer, flatNodes, isHydrated, isRestoring]);
+  }, [currentPath, currentLoadId, activeTreePrefix, virtualizer, flatNodes, isHydrated, isRestoring, selectedTreePath]);
 
   if (treeRoots.length === 0) {
     return (
@@ -339,7 +391,7 @@ export function FolderTree() {
   return (
     <div className="folder-tree">
       <div className="folder-tree-header">{t('tree.header')}</div>
-      <div className="folder-tree-content" ref={parentRef} style={{ height: '100%', overflow: 'auto' }}>
+      <div className="folder-tree-content" ref={parentRef} style={{ height: '100%', overflow: 'auto' }} onScroll={handleTreeScroll}>
         <div style={{ height: `${virtualizer.getTotalSize()}px`, width: '100%', position: 'relative' }}>
           {(() => {
             const normCurrent = currentPath ? normalizePath(currentPath).toLowerCase() : null;
@@ -555,6 +607,13 @@ const TreeItemRow = React.memo(function TreeItemRow({
     }
 
     const parentPath = getParentPath(node.path as AnyPath);
+    const newPath = parentPath ? `${normalizePath(parentPath)}/${trimmed}` : trimmed;
+    setSelectedTreePath(newPath);
+    window.dispatchEvent(
+      new CustomEvent(node.isDirectory ? 'folder-renamed' : 'file-renamed', {
+        detail: { path: node.path, newName: trimmed, newPath },
+      })
+    );
     if (parentPath) {
       const tree = useTreeStore.getState();
       tree.refreshTreeChildren(parentPath);
@@ -566,7 +625,7 @@ const TreeItemRow = React.memo(function TreeItemRow({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
-      if (e.key === 'F2' && isSelected && !node.path.includes('!')) {
+      if (e.key === 'F2' && isSelected && !isArchiveOpened(node.path)) {
         e.preventDefault();
         setEditingNodeId(node.path as AnyPath);
       }
@@ -610,6 +669,7 @@ const TreeItemRow = React.memo(function TreeItemRow({
       <div
         className="tree-item"
         style={{ paddingLeft: node.depth * 18 + 8 }}
+        onContextMenu={!node.isFavoriteHeader && !node.isVirtual ? handleContextMenu : undefined}
       >
         <div className="tree-item-lines" style={{ position: 'absolute', left: 0, top: 0, bottom: 0 }}>
           {Array.from({ length: node.depth }).map((_, i) => (
@@ -637,7 +697,6 @@ const TreeItemRow = React.memo(function TreeItemRow({
         </span>
         <div
           className="tree-item-content"
-          onContextMenu={handleContextMenu}
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
         >
@@ -686,7 +745,8 @@ const TreeItemRow = React.memo(function TreeItemRow({
           y={contextMenu.y}
           path={node.path as AnyPath}
           parentPath={getParentPath(node.path as AnyPath)}
-          isVirtual={node.path.includes('!')}
+          isVirtual={isArchiveOpened(node.path)}
+          hideDelete={shouldHideDeleteForFolder(node.path, node.specialFolderType)}
           onExpand={async () => {
             if (!loaded) await ensureTreeChildren(node.path);
             toggleExpand(node.id);

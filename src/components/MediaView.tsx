@@ -226,7 +226,7 @@ export const MediaView = memo(() => {
         onDoubleClick={togglePreviewFullscreen}
       >
         <div className={styles.errorIcon}>⚠️</div>
-        <div className={styles.errorMessage}>{error}</div>
+        <div className={styles.errorMessage}>{typeof error === 'string' ? error : String(error)}</div>
         <div className={styles.errorActions}>
           <button className={styles.retryButton} onClick={() => selectedPath && loadMedia(selectedPath)}>{t('common.retry')}</button>
           <button className={styles.backButton} onClick={() => goBack()}>{t('common.back')}</button>
