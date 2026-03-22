@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# FFmpeg sidecar binary (too large for Git, download separately)
+src-tauri/binaries/*.exe
