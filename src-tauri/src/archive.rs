@@ -16,6 +16,8 @@ pub struct ArchiveEntry {
     pub name: String,
     pub is_dir: bool,
     pub size: u64,
+    #[serde(default)]
+    pub mtime: i64,
 }
 
 pub trait ArchiveProvider {
@@ -43,10 +45,40 @@ impl<'a> ArchiveProvider for ZipProvider<'a> {
             let file = archive
                 .by_index(i)
                 .map_err(|e| AppError::Archive(e.to_string()))?;
+            // Prefer ExtendedTimestamp (Unix mtime) when present; fallback to DOS DateTime
+            let mtime = file
+                .extra_data_fields()
+                .find_map(|ef| {
+                    if let zip::ExtraField::ExtendedTimestamp(et) = ef {
+                        et.mod_time().map(|t| t as i64)
+                    } else {
+                        None
+                    }
+                })
+                .or_else(|| {
+                    file.last_modified().and_then(|dt| {
+                        chrono::NaiveDate::from_ymd_opt(
+                            dt.year() as i32,
+                            dt.month() as u32,
+                            dt.day() as u32,
+                        )
+                        .and_then(|d| {
+                            chrono::NaiveTime::from_hms_opt(
+                                dt.hour() as u32,
+                                dt.minute() as u32,
+                                dt.second() as u32,
+                            )
+                            .map(|t| d.and_time(t))
+                        })
+                        .map(|ndt| ndt.and_utc().timestamp())
+                    })
+                })
+                .unwrap_or(0);
             entries.push(ArchiveEntry {
                 name: file.name().to_string(),
                 is_dir: file.is_dir(),
                 size: file.size(),
+                mtime,
             });
         }
         Ok(entries)
@@ -95,10 +127,17 @@ impl<'a> ArchiveProvider for SevenZProvider<'a> {
         let archive = reader.archive();
         let mut entries = Vec::new();
         for entry in &archive.files {
+            let mtime = if entry.has_last_modified_date {
+                // sevenz_rust uses nt_time::FileTime (Windows FILETIME: 100ns since 1601-01-01)
+                entry.last_modified_date.to_unix_time()
+            } else {
+                0
+            };
             entries.push(ArchiveEntry {
                 name: entry.name().to_string(),
                 is_dir: entry.is_directory(),
                 size: entry.size(),
+                mtime,
             });
         }
         Ok(entries)
@@ -168,10 +207,18 @@ impl<'a> ArchiveProvider for RarProvider<'a> {
         cache.set_extraction_path(self.path.to_string(), temp_dir.clone());
         let mut entries = Vec::new();
         for e in &archive.files {
+            // RAR5: mtime may be in extra block (when extra_area has FileTimeBlock); base mtime is Unix sec when flags.time
+            let mtime = e.extra
+                .file_time
+                .as_ref()
+                .and_then(|ft| ft.modification_time)
+                .map(|ndt| ndt.and_utc().timestamp())
+                .unwrap_or_else(|| e.mtime as i64);
             entries.push(ArchiveEntry {
                 name: e.name.clone().replace('\\', "/"),
                 is_dir: e.flags.directory,
                 size: e.unpacked_size,
+                mtime,
             });
         }
         Ok(entries)
@@ -223,10 +270,17 @@ impl<'a> RarProvider<'a> {
                     .strip_prefix(root)
                     .map_err(|e| AppError::Internal(e.to_string()))?;
                 let meta = entry.metadata()?;
+                let mtime = meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                    .map(|d| d.as_secs() as i64)
+                    .unwrap_or(0);
                 entries.push(ArchiveEntry {
                     name: rel.to_string_lossy().replace('\\', "/"),
                     is_dir: meta.is_dir(),
                     size: meta.len(),
+                    mtime,
                 });
                 if meta.is_dir() {
                     add_dir(&path, root, entries)?;

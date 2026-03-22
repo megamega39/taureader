@@ -1,7 +1,8 @@
 import { useState, useRef, memo } from 'react';
 import { ArrowLeft, ArrowRight, CornerLeftUp, RefreshCw, ChevronDown, LayoutGrid, List, Eye, EyeOff, Settings, HelpCircle, BookMarked } from 'lucide-react';
-import { useViewerStore } from '../stores/viewerStore';
+import { useNavigationStore } from '../stores/navigationStore';
 import { useLayoutStore, saveLayoutToStorage } from '../stores/layoutStore';
+import { useShallow } from 'zustand/react/shallow';
 import { HistoryDropdown } from './HistoryDropdown';
 import styles from './NavigationBar.module.css';
 import { useTranslation } from '../i18n';
@@ -13,17 +14,24 @@ interface NavigationBarProps {
 
 export const NavigationBar = memo(({ setShowSettings, setShowHelp }: NavigationBarProps) => {
     const { t } = useTranslation();
-    const {
-        goBack,
-        goForward,
-        goUp,
-        refresh,
-        canGoBack,
-        canGoForward,
-        canGoUp,
-    } = useViewerStore();
+    const goBack = useNavigationStore((s) => s.goBack);
+    const goForward = useNavigationStore((s) => s.goForward);
+    const goUp = useNavigationStore((s) => s.goUp);
+    const refresh = useNavigationStore((s) => s.refresh);
+    const canGoBack = useNavigationStore((s) => s.canGoBack);
+    const canGoForward = useNavigationStore((s) => s.canGoForward);
+    const canGoUp = useNavigationStore((s) => s.canGoUp);
 
-    const { fileListViewMode, setFileListViewMode, showHoverPreview, toggleHoverPreview, showBookshelfPanel, toggleBookshelfPanel } = useLayoutStore();
+    const { fileListViewMode, setFileListViewMode, showHoverPreview, toggleHoverPreview, showBookshelfPanel, toggleBookshelfPanel } = useLayoutStore(
+        useShallow((s) => ({
+            fileListViewMode: s.fileListViewMode,
+            setFileListViewMode: s.setFileListViewMode,
+            showHoverPreview: s.showHoverPreview,
+            toggleHoverPreview: s.toggleHoverPreview,
+            showBookshelfPanel: s.showBookshelfPanel,
+            toggleBookshelfPanel: s.toggleBookshelfPanel,
+        }))
+    );
 
     const [backMenuOpen, setBackMenuOpen] = useState(false);
     const [forwardMenuOpen, setForwardMenuOpen] = useState(false);

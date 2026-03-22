@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useNavigationStore } from '../stores/navigationStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { ShortcutSettings } from './ShortcutSettings';
-import { ExternalToolSettings } from './ExternalToolSettings';
 import { useTranslation, LANGUAGE_OPTIONS, VALID_LANGUAGE_CODES } from '../i18n';
 import type { LanguageCode } from '../i18n';
 
@@ -10,7 +9,7 @@ interface Props {
     onClose: () => void;
 }
 
-type Tab = 'general' | 'shortcuts' | 'externalTools';
+type Tab = 'general' | 'shortcuts';
 
 export function SettingsModal({ onClose }: Props) {
     const { t } = useTranslation();
@@ -66,12 +65,6 @@ export function SettingsModal({ onClose }: Props) {
                         onClick={() => setActiveTab('shortcuts')}
                     >
                         {t('settings.shortcuts')}
-                    </button>
-                    <button
-                        className={`settings-tab-btn ${activeTab === 'externalTools' ? 'active' : ''}`}
-                        onClick={() => setActiveTab('externalTools')}
-                    >
-                        {t('settings.externalTools')}
                     </button>
                 </div>
 
@@ -185,10 +178,8 @@ export function SettingsModal({ onClose }: Props) {
                                 </div>
                             </section>
                         </>
-                    ) : activeTab === 'shortcuts' ? (
-                        <ShortcutSettings />
                     ) : (
-                        <ExternalToolSettings />
+                        <ShortcutSettings />
                     )}
                 </div>
 

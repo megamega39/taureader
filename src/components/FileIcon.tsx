@@ -46,7 +46,7 @@ export function FileIcon({
     }
     let cancelled = false;
     FileSystemAPI
-      .getFileIcon(path, iconSizeNum)
+      .getFileIcon(path)
       .then((res) => {
         if (!cancelled && res.ok && res.data) {
           iconCache.set(key, res.data);

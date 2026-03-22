@@ -4,20 +4,18 @@ import {
     ChevronRight,
     ChevronsRight,
 } from 'lucide-react';
-import { useViewerStore } from '../stores/viewerStore';
+import { useMediaStore } from '../stores/mediaStore';
 import styles from './ViewerToolbar.module.css';
 import { useTranslation } from '../i18n';
 
 export function ToolbarNavigation() {
     const { t } = useTranslation();
-    const {
-        imageEntries,
-        selectedPath,
-        goToFirst,
-        goPrev,
-        goNext,
-        goToLast,
-    } = useViewerStore();
+    const imageEntries = useMediaStore((s) => s.imageEntries);
+    const selectedPath = useMediaStore((s) => s.selectedPath);
+    const goToFirst = useMediaStore((s) => s.goToFirst);
+    const goPrev = useMediaStore((s) => s.goPrev);
+    const goNext = useMediaStore((s) => s.goNext);
+    const goToLast = useMediaStore((s) => s.goToLast);
 
     const currentIndex = imageEntries.findIndex(e => e.path === selectedPath);
     const total = imageEntries.length;

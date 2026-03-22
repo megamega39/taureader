@@ -6,7 +6,20 @@ import { ResizableDivider } from './components/ResizableDivider';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { PersistenceManager } from './components/PersistenceManager';
 import { ToastContainer } from './components/ToastContainer';
-import { HoverPreview } from './components/HoverPreview';
+import { lazy, Suspense } from 'react';
+
+const HoverPreview = lazy(() => import('./components/HoverPreview').then((m) => ({ default: m.HoverPreview })));
+
+function HoverPreviewLazyWrapper() {
+  const hoveredPath = useLayoutStore((s) => s.hoveredPath);
+  const showHoverPreview = useLayoutStore((s) => s.showHoverPreview);
+  if (!hoveredPath || !showHoverPreview) return null;
+  return (
+    <Suspense fallback={null}>
+      <HoverPreview />
+    </Suspense>
+  );
+}
 import { StatusBar } from './components/StatusBar';
 import { useGlobalKeyboardShortcuts } from './hooks/useGlobalKeyboardShortcuts';
 import { useIpcMenuHandlers } from './hooks/useIpcMenuHandlers';
@@ -111,7 +124,7 @@ export default function App() {
           <StatusBar />
         </div>
 
-        <HoverPreview />
+        <HoverPreviewLazyWrapper />
         <ToastContainer />
       </div>
     </ErrorBoundary>

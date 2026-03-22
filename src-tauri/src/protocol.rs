@@ -45,74 +45,79 @@ pub fn parse_range(
 
 pub fn get_archive_parts(path: &str) -> Option<(&str, &str)> {
     let lower = path.to_lowercase();
-    let exts = [
-        ".zip!", ".rar!", ".cbz!", ".cbr!", ".7z!", ".7zip!", ".tar!", ".gz!", ".bz2!", ".xz!",
-        ".iso!", ".lzh!", ".lha!", ".lzma!",
+    let archive_exts = [
+        ".zip", ".rar", ".cbz", ".cbr", ".7z", ".7zip",
+        ".tar", ".gz", ".bz2", ".xz", ".iso", ".lzh", ".lha", ".lzma",
     ];
-    let mut best_match: Option<(usize, usize)> = None;
-    for ext in exts {
-        let mut start = 0;
-        while let Some(idx) = lower[start..].find(ext) {
-            let actual_idx = start + idx;
-            if best_match.is_none() || actual_idx > best_match.unwrap().0 {
-                best_match = Some((actual_idx, ext.len()));
-            }
-            start = actual_idx + 1;
+    // Scan for '!' separator and check if preceding portion ends with an archive extension.
+    // '!' typically appears 0-1 times, so this is effectively O(1).
+    let mut search_from = 0;
+    let mut best: Option<usize> = None;
+    while let Some(idx) = lower[search_from..].find('!') {
+        let bang_pos = search_from + idx;
+        let before = &lower[..bang_pos];
+        if archive_exts.iter().any(|ext| before.ends_with(ext)) {
+            best = Some(bang_pos);
         }
+        search_from = bang_pos + 1;
     }
-    if let Some((idx, ext_len)) = best_match {
-        return Some((&path[..idx + ext_len - 1], &path[idx + ext_len..]));
+    best.map(|i| (&path[..i], &path[i + 1..]))
+}
+
+fn get_ext(path: &str) -> &str {
+    match path.rfind('.') {
+        Some(i) => &path[i + 1..],
+        None => "",
     }
-    None
 }
 
 pub fn is_image_ext(path: &str) -> bool {
-    let l = path.to_lowercase();
-    l.ends_with(".jpg")
-        || l.ends_with(".jpeg")
-        || l.ends_with(".png")
-        || l.ends_with(".gif")
-        || l.ends_with(".webp")
-        || l.ends_with(".bmp")
-        || l.ends_with(".avif")
-        || l.ends_with(".ico")
-        || l.ends_with(".tiff")
+    let ext = get_ext(path);
+    ext.eq_ignore_ascii_case("jpg")
+        || ext.eq_ignore_ascii_case("jpeg")
+        || ext.eq_ignore_ascii_case("png")
+        || ext.eq_ignore_ascii_case("gif")
+        || ext.eq_ignore_ascii_case("webp")
+        || ext.eq_ignore_ascii_case("bmp")
+        || ext.eq_ignore_ascii_case("avif")
+        || ext.eq_ignore_ascii_case("ico")
+        || ext.eq_ignore_ascii_case("tiff")
 }
 
 pub fn is_archive_ext(path: &str) -> bool {
-    let l = path.to_lowercase();
-    l.ends_with(".zip")
-        || l.ends_with(".cbz")
-        || l.ends_with(".7z")
-        || l.ends_with(".7zip")
-        || l.ends_with(".rar")
-        || l.ends_with(".cbr")
-        || l.ends_with(".tar")
-        || l.ends_with(".gz")
-        || l.ends_with(".bz2")
-        || l.ends_with(".xz")
+    let ext = get_ext(path);
+    ext.eq_ignore_ascii_case("zip")
+        || ext.eq_ignore_ascii_case("cbz")
+        || ext.eq_ignore_ascii_case("7z")
+        || ext.eq_ignore_ascii_case("7zip")
+        || ext.eq_ignore_ascii_case("rar")
+        || ext.eq_ignore_ascii_case("cbr")
+        || ext.eq_ignore_ascii_case("tar")
+        || ext.eq_ignore_ascii_case("gz")
+        || ext.eq_ignore_ascii_case("bz2")
+        || ext.eq_ignore_ascii_case("xz")
 }
 
 pub fn is_video_ext(path: &str) -> bool {
-    let l = path.to_lowercase();
-    l.ends_with(".mp4")
-        || l.ends_with(".mkv")
-        || l.ends_with(".avi")
-        || l.ends_with(".mov")
-        || l.ends_with(".wmv")
-        || l.ends_with(".webm")
-        || l.ends_with(".flv")
-        || l.ends_with(".m4v")
+    let ext = get_ext(path);
+    ext.eq_ignore_ascii_case("mp4")
+        || ext.eq_ignore_ascii_case("mkv")
+        || ext.eq_ignore_ascii_case("avi")
+        || ext.eq_ignore_ascii_case("mov")
+        || ext.eq_ignore_ascii_case("wmv")
+        || ext.eq_ignore_ascii_case("webm")
+        || ext.eq_ignore_ascii_case("flv")
+        || ext.eq_ignore_ascii_case("m4v")
 }
 
 pub fn is_audio_ext(path: &str) -> bool {
-    let l = path.to_lowercase();
-    l.ends_with(".mp3")
-        || l.ends_with(".wav")
-        || l.ends_with(".ogg")
-        || l.ends_with(".flac")
-        || l.ends_with(".m4a")
-        || l.ends_with(".aac")
+    let ext = get_ext(path);
+    ext.eq_ignore_ascii_case("mp3")
+        || ext.eq_ignore_ascii_case("wav")
+        || ext.eq_ignore_ascii_case("ogg")
+        || ext.eq_ignore_ascii_case("flac")
+        || ext.eq_ignore_ascii_case("m4a")
+        || ext.eq_ignore_ascii_case("aac")
 }
 
 pub fn is_supported_content(path: &str) -> bool {
@@ -179,9 +184,10 @@ async fn handle_archive_request<R: Runtime>(
         if is_full_file {
             let queue = handle.state::<ExtractionQueue>();
             let cache_arc = handle.state::<std::sync::Arc<ArchiveCache>>();
-            data = queue
+            let arc_data = queue
                 .get_or_extract(archive_path, &inner_norm, (*cache_arc).clone())
                 .await?;
+            data = arc_data.to_vec();
         } else {
             data = crate::archive::read_entry_range(
                 archive_path,
@@ -258,8 +264,10 @@ pub async fn handle_request<R: Runtime>(
         .get("If-None-Match")
         .and_then(|h| h.to_str().ok());
 
+    let archive_parts = get_archive_parts(&path_str);
+
     let mut etag = String::new();
-    if let Some((archive, inner)) = get_archive_parts(&path_str) {
+    if let Some((archive, inner)) = archive_parts {
         if let Ok(meta) = std::fs::metadata(archive) {
             let mtime = meta
                 .modified()
@@ -298,7 +306,7 @@ pub async fn handle_request<R: Runtime>(
     let cache = handle.state::<std::sync::Arc<ArchiveCache>>();
     let result = if is_thumb {
         handle_thumbnail_request(handle, &path_str, cache.as_ref(), &etag).await
-    } else if let Some((archive, inner)) = get_archive_parts(&path_str) {
+    } else if let Some((archive, inner)) = archive_parts {
         handle_archive_request(handle, archive, inner, cache.as_ref(), &etag, range).await
     } else {
         handle_local_file_request(&path_str, range)
@@ -307,7 +315,8 @@ pub async fn handle_request<R: Runtime>(
     match result {
         Ok(resp) => resp,
         Err(e) => {
-            println!("[Protocol] Error: {}", e);
+            #[cfg(debug_assertions)]
+            eprintln!("[Protocol] Error: {}", e);
             tauri::http::Response::builder()
                 .status(404)
                 .body(e.to_string().as_bytes().to_vec())

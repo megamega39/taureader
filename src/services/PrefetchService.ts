@@ -2,15 +2,24 @@ import { DirectoryEntry } from '../types';
 import { MediaLoader } from '../stores/mediaLoader';
 import { useMediaCacheStore } from '../stores/mediaCacheStore';
 
+/** 高優先度: 直近 2〜3 ページ分。即座にプリロード */
+const HIGH_PRIORITY_PAGES = 3;
+/** 低優先度: それ以降の lookahead 範囲 */
+const LOOKAHEAD_MULTIPLIER = 5;
+const LOOKBEHIND_MULTIPLIER = 2;
+
 export class PrefetchService {
+  private static pendingTimers: ReturnType<typeof setTimeout>[] = [];
+
+  /** Cancel all pending prefetch timers */
+  static cancelPrefetch() {
+    for (const id of PrefetchService.pendingTimers) clearTimeout(id);
+    PrefetchService.pendingTimers = [];
+  }
+
   /**
    * 現在の表示位置に基づいて、前後数ページのメディアを先読みします。
-   * 
-   * @param path 現在表示しているメインのパス
-   * @param allEntries 対象となる全エントリ（画像リスト、またはすべてのファイルリスト）
-   * @param pagesPerView 1度に表示される枚数（見開きなら2）
-   * @param isImage 画像モードかどうか（画像以外は1ページずつ予測）
-   * @param checkCancelled 読み込みが最新でなくなったかを確認する関数
+   * 直近 2〜3 ページを高優先で即時ロードし、それ以降は低優先で段階的にロードします。
    */
   static startPrefetch(
     path: string,
@@ -18,50 +27,65 @@ export class PrefetchService {
     pagesPerView: number,
     checkCancelled: () => boolean
   ) {
+    // Cancel any previously scheduled prefetch timers
+    PrefetchService.cancelPrefetch();
+
     if (!path || allEntries.length === 0) return;
 
     const curIdx = allEntries.findIndex((e) => e.path === path);
     if (curIdx < 0) return;
 
-    // 画像の場合は見開き枚数を考慮した先読み範囲に設定
-    const lookahead = pagesPerView * 15;
-    const lookbehind = pagesPerView * 5;
+    const lookahead = pagesPerView * LOOKAHEAD_MULTIPLIER;
+    const lookbehind = pagesPerView * LOOKBEHIND_MULTIPLIER;
 
-    const preloads: DirectoryEntry[] = [];
-    
-    // 前方（次ページ側）を優先して予測
-    for (let i = pagesPerView; i < pagesPerView + lookahead; i++) {
+    const highPriority: DirectoryEntry[] = [];
+    const lowPriority: DirectoryEntry[] = [];
+
+    // 高優先: 直近 2〜3 ページ（次ページ側）
+    for (let i = 1; i <= HIGH_PRIORITY_PAGES * pagesPerView; i++) {
       const idx = curIdx + i;
-      if (idx < allEntries.length) preloads.push(allEntries[idx]);
+      if (idx < allEntries.length) highPriority.push(allEntries[idx]);
     }
-    
-    // 後方（戻る側）も少し予測
+
+    // 低優先: それ以降の前方
+    for (let i = HIGH_PRIORITY_PAGES * pagesPerView + 1; i < lookahead; i++) {
+      const idx = curIdx + i;
+      if (idx < allEntries.length) lowPriority.push(allEntries[idx]);
+    }
+
+    // 後方（戻る側）
     for (let i = 1; i <= lookbehind; i++) {
       const idx = curIdx - i;
-      if (idx >= 0) preloads.push(allEntries[idx]);
+      if (idx >= 0) lowPriority.push(allEntries[idx]);
     }
-
-    if (preloads.length === 0) return;
 
     const cacheState = useMediaCacheStore.getState();
 
-    // 5件ずつのバッチで処理（APIの同時リクエスト数を抑える）
-    // バッチ間にディレイを設けて、メインのメディア読み込みを優先させる
-    for (let i = 0; i < preloads.length; i += 5) {
-      const wait = i === 0 ? 100 : i * 100; // 段階的にディレイを増やす
-      setTimeout(() => {
-        if (checkCancelled()) return;
-        MediaLoader.preloadBatch(
-          preloads.slice(i, i + 5),
-          (p, url) => {
-            if (!cacheState.getMediaUrl(p)) {
-              cacheState.setMediaUrl(p, url);
-            }
-          },
-          (p, url) => cacheState.ensureImageDimension(p, url),
-          checkCancelled
-        );
-      }, wait);
-    }
+    const scheduleBatch = (entries: DirectoryEntry[], delayMs: number) => {
+      if (entries.length === 0) return;
+      for (let i = 0; i < entries.length; i += 5) {
+        const batch = entries.slice(i, i + 5);
+        const wait = delayMs + i * 80;
+        const timerId = setTimeout(() => {
+          if (checkCancelled()) return;
+          MediaLoader.preloadBatch(
+            batch,
+            (p, url) => {
+              if (!cacheState.getMediaUrl(p)) {
+                cacheState.setMediaUrl(p, url);
+              }
+            },
+            (p, url) => cacheState.ensureImageDimension(p, url),
+            checkCancelled
+          );
+        }, wait);
+        PrefetchService.pendingTimers.push(timerId);
+      }
+    };
+
+    // 高優先: 100ms 後から即時開始
+    scheduleBatch(highPriority, 100);
+    // 低優先: 高優先の後に余裕を持って開始
+    scheduleBatch(lowPriority, 100 + highPriority.length * 50);
   }
 }

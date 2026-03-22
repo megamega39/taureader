@@ -8,7 +8,6 @@ export type FileListViewMode = 'list' | 'grid';
 
 const ZOOM_MIN = 0.25;   // 25%
 const ZOOM_MAX = 3;     // 300%
-const ZOOM_STEP = 0.25; // 25%刻み
 
 interface LayoutState {
   leftPaneWidth: number;
@@ -100,7 +99,7 @@ export const useLayoutStore = create<LayoutState & { _lastExpandedWidth?: number
   activeTreePrefix: null,
 
   setLeftPaneWidth: (px) =>
-    set((s) => ({ leftPaneWidth: Math.max(MIN_LEFT, px), _lastExpandedWidth: Math.max(MIN_LEFT, px) })),
+    set(() => ({ leftPaneWidth: Math.max(MIN_LEFT, px), _lastExpandedWidth: Math.max(MIN_LEFT, px) })),
 
   toggleCatalog: () =>
     set((s) => {

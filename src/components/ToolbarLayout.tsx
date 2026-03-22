@@ -14,20 +14,26 @@ import {
 import { useSettingsStore } from '../stores/settingsStore';
 import { useLayoutStore } from '../stores/layoutStore';
 import { useMediaStore } from '../stores/mediaStore';
+import { useShallow } from 'zustand/react/shallow';
 import styles from './ViewerToolbar.module.css';
 import { useTranslation } from '../i18n';
 
 export function ToolbarLayout() {
     const { t } = useTranslation();
-    const {
-        scaleMode,
-        setScaleMode,
-        viewMode,
-        setViewMode,
-        binding,
-        setBinding,
-    } = useSettingsStore();
-    const { zoomIn, zoomOut, zoomReset, zoomLevel } = useLayoutStore();
+    const { scaleMode, setScaleMode, viewMode, setViewMode, binding, setBinding } = useSettingsStore(
+        useShallow((s) => ({
+            scaleMode: s.scaleMode,
+            setScaleMode: s.setScaleMode,
+            viewMode: s.viewMode,
+            setViewMode: s.setViewMode,
+            binding: s.binding,
+            setBinding: s.setBinding,
+        }))
+    );
+    const zoomIn = useLayoutStore((s) => s.zoomIn);
+    const zoomOut = useLayoutStore((s) => s.zoomOut);
+    const zoomReset = useLayoutStore((s) => s.zoomReset);
+    const zoomLevel = useLayoutStore((s) => s.zoomLevel);
     const mediaType = useMediaStore((s) => s.mediaType);
     const showZoom = mediaType !== 'video' && mediaType !== 'audio';
     const showImageLayout = mediaType === 'image';

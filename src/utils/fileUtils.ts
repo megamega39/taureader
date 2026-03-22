@@ -11,9 +11,14 @@ export function formatSize(bytes: number | null | undefined): string {
   return `${mb} MB`;
 }
 
+/**
+ * Formats Unix mtime for display.
+ * Backend sends seconds; JS Date expects milliseconds.
+ */
 export function formatMtime(ms?: number): string {
   if (ms == null) return '-';
-  const d = new Date(ms);
+  const msVal = ms < 1e12 ? ms * 1000 : ms; // seconds -> milliseconds if needed
+  const d = new Date(msVal);
   const y = d.getFullYear();
   const mo = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
@@ -58,11 +63,12 @@ export function getFileType(entry: DirectoryEntry | null | undefined, t: (key: s
 
 // getParentPath is now unified in viewerStore.utils.ts
 
-/** PC・ドライブ・特殊フォルダ（Desktop/Documents/Downloads等）では削除を出さない */
+/** PC・ドライブ・特殊フォルダ（Desktop/Documents/Downloads等）では削除・名前変更を出さない */
 export function shouldHideDeleteForFolder(path: string, specialFolderType?: string): boolean {
   if (!path) return false;
   const p = path.replace(/\//g, '\\');
   if (p === 'pc' || p.toLowerCase() === 'network') return true;
+  if (/^(pc|special|favorite|network)-/i.test(path)) return true;
   if (specialFolderType) return true; // ルート: Desktop, Documents, Downloads, Pictures, Videos, PC
   if (/^[A-Za-z]:[\\]?$/.test(p)) return true; // C:\, D:\, etc.
   if (/[\\](Desktop|Documents|Downloads|Pictures|Videos)$/i.test(p)) return true;

@@ -47,42 +47,22 @@ export const MediaView = memo(() => {
     }))
   );
 
-  const { goBack } = useNavigationStore(
-    useShallow((s) => ({
-      goBack: s.goBack,
-    }))
-  );
+  const goBack = useNavigationStore((s) => s.goBack);
 
-  const { viewMode, binding, autoThreshold, autoPlay, scaleMode, autoSpreadCover } = useSettingsStore(
-    useShallow((s) => ({
-      viewMode: s.viewMode,
-      binding: s.binding,
-      autoThreshold: s.autoThreshold,
-      autoPlay: s.autoPlay,
-      scaleMode: s.scaleMode,
-      autoSpreadCover: s.autoSpreadCover,
-    }))
-  );
+  const autoPlay = useSettingsStore((s) => s.autoPlay);
+  const viewMode = useSettingsStore((s) => s.viewMode);
+  const binding = useSettingsStore((s) => s.binding);
+  const autoSpreadCover = useSettingsStore((s) => s.autoSpreadCover);
 
-  const { isPreviewFullscreen, togglePreviewFullscreen, zoomLevel } = useLayoutStore(
-    useShallow((s) => ({
-      isPreviewFullscreen: s.isPreviewFullscreen,
-      togglePreviewFullscreen: s.togglePreviewFullscreen,
-      zoomLevel: s.zoomLevel,
-    }))
-  );
+  const isPreviewFullscreen = useLayoutStore((s) => s.isPreviewFullscreen);
+  const togglePreviewFullscreen = useLayoutStore((s) => s.togglePreviewFullscreen);
+  const zoomLevel = useLayoutStore((s) => s.zoomLevel);
 
-  const {
-    loopEnabled, toggleLoop, changePlaybackRate, resetPlaybackRate, loadFromStorage
-  } = useMediaPlayerStore(
-    useShallow((s) => ({
-      loopEnabled: s.loopEnabled,
-      toggleLoop: s.toggleLoop,
-      changePlaybackRate: s.changePlaybackRate,
-      resetPlaybackRate: s.resetPlaybackRate,
-      loadFromStorage: s.loadFromStorage,
-    }))
-  );
+  const loopEnabled = useMediaPlayerStore((s) => s.loopEnabled);
+  const toggleLoop = useMediaPlayerStore((s) => s.toggleLoop);
+  const changePlaybackRate = useMediaPlayerStore((s) => s.changePlaybackRate);
+  const resetPlaybackRate = useMediaPlayerStore((s) => s.resetPlaybackRate);
+  const loadFromStorage = useMediaPlayerStore((s) => s.loadFromStorage);
 
   const setImageDimensions = useMediaCacheStore((s) => s.setImageDimensions);
 
@@ -198,13 +178,14 @@ export const MediaView = memo(() => {
 
 
   useEffect(() => {
-    // Re-sync media state when selection or view settings change.
-    // This ensures toolbar buttons (e.g. Spread/Single) update the UI immediately.
-    // We removed dimension dependencies to prevent the infinite re-load loop.
+    // Reload media when selection, media type, or layout-affecting settings change.
+    // viewMode/binding/autoSpreadCover affect which pages are visible in spread mode
+    // and must trigger loadMedia to update mediaBlobUrls order.
+    // scaleMode/autoThreshold are display-only and excluded.
     if (mediaType === 'image' && selectedPath) {
       loadMedia(selectedPath);
     }
-  }, [selectedPath, viewMode, binding, autoThreshold, scaleMode, autoSpreadCover, loadMedia, mediaType]);
+  }, [selectedPath, loadMedia, mediaType, viewMode, binding, autoSpreadCover]);
 
   const handleMediaEnded = () => {
     if (!loopEnabled && nextEntry()) goNext();
@@ -286,6 +267,7 @@ export const MediaView = memo(() => {
         <MediaVideo
           key={mediaBlobUrl}
           src={mediaBlobUrl ?? ''}
+          filePath={selectedPath ? String(selectedPath) : undefined}
           autoPlay={autoPlay}
           loop={loopEnabled}
           onEnded={handleMediaEnded}

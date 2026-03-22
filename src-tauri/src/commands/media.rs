@@ -19,13 +19,14 @@ pub async fn get_media_data(app: AppHandle, path: String) -> Result<Vec<u8>> {
     }
 
     if let Some(cached_data) = cache.get_cached_data(&path) {
-        return Ok(cached_data);
+        return Ok(cached_data.to_vec());
     }
 
     if let Some((archive_path_str, inner_path_str)) = protocol::get_archive_parts(&path) {
         match archive::extract_single_entry(archive_path_str, inner_path_str, cache.as_ref()) {
             Ok(data) => {
-                cache.add_cached_data(path.clone(), data.clone());
+                let arc_data = std::sync::Arc::new(data);
+                cache.add_cached_data(path.clone(), std::sync::Arc::clone(&arc_data));
 
                 let app_clone = app.clone();
                 let path_clone = path.clone();
@@ -33,7 +34,7 @@ pub async fn get_media_data(app: AppHandle, path: String) -> Result<Vec<u8>> {
                     let _ = prefetch_next_entry(app_clone, path_clone).await;
                 });
 
-                return Ok(data);
+                return Ok(std::sync::Arc::try_unwrap(arc_data).unwrap_or_else(|a| (*a).to_vec()));
             }
             Err(e) => return Err(e),
         }
@@ -97,7 +98,7 @@ pub async fn prefetch_next_entry<R: Runtime>(
         }
 
         if let Ok(b) = archive::extract_single_entry(archive_path_str, &next_inner, cache.as_ref()) {
-            cache.add_cached_data(full_next_path, b);
+            cache.add_cached_data(full_next_path, std::sync::Arc::new(b));
         }
     }
 
@@ -142,5 +143,70 @@ pub async fn start_prefetch<R: Runtime>(app: AppHandle<R>, files: Vec<FileInfo>)
 
 #[tauri::command]
 pub fn log_to_terminal(msg: String) {
-    println!("[Frontend] {}", msg);
+    #[cfg(debug_assertions)]
+    eprintln!("[Frontend] {}", msg);
+}
+
+/// Check if ffmpeg sidecar is available
+#[tauri::command]
+pub fn has_ffmpeg(app: AppHandle) -> bool {
+    use tauri_plugin_shell::ShellExt;
+    app.shell().sidecar("ffmpeg").is_ok()
+}
+
+/// Transcode a video file to H.264/AAC MP4 using ffmpeg sidecar.
+/// Returns the path to the transcoded temporary file.
+#[tauri::command]
+pub async fn transcode_video(app: AppHandle, path: String) -> Result<String> {
+    use tauri_plugin_shell::ShellExt;
+    use tauri::Manager;
+
+    let temp_dir = app
+        .path()
+        .temp_dir()
+        .map_err(|e| crate::error::AppError::Internal(e.to_string()))?;
+    let transcode_dir = temp_dir.join("taureader_transcode");
+    std::fs::create_dir_all(&transcode_dir)?;
+
+    // Generate output filename based on hash of input path
+    let hash = format!("{:x}", md5::compute(&path));
+    let out_path = transcode_dir.join(format!("{}.mp4", hash));
+
+    // Return cached result if already transcoded
+    if out_path.exists() {
+        return Ok(out_path.to_string_lossy().to_string());
+    }
+
+    let out_str = out_path.to_string_lossy().to_string();
+
+    let output = app
+        .shell()
+        .sidecar("ffmpeg")
+        .map_err(|e| crate::error::AppError::Internal(format!("ffmpeg not found: {}", e)))?
+        .args([
+            "-i", &path,
+            "-c:v", "libx264",
+            "-preset", "ultrafast",
+            "-crf", "18",
+            "-c:a", "aac",
+            "-b:a", "192k",
+            "-movflags", "+faststart",
+            "-y",
+            &out_str,
+        ])
+        .output()
+        .await
+        .map_err(|e| crate::error::AppError::Internal(format!("ffmpeg failed: {}", e)))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        // Clean up failed output
+        let _ = std::fs::remove_file(&out_path);
+        return Err(crate::error::AppError::Internal(format!(
+            "ffmpeg transcode failed: {}",
+            stderr.chars().take(500).collect::<String>()
+        )));
+    }
+
+    Ok(out_str)
 }

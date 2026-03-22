@@ -44,6 +44,8 @@ pub fn init_db<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<Connection
         [],
     )?;
 
+    prune_history_if_needed(&conn, 500)?;
+
     conn.execute(
         "CREATE TABLE IF NOT EXISTS archive_meta (
             path TEXT PRIMARY KEY,
@@ -61,6 +63,26 @@ pub fn init_db<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<Connection
     );
 
     Ok(conn)
+}
+
+const HISTORY_MAX_ENTRIES: usize = 500;
+
+fn prune_history_if_needed(conn: &Connection, max_entries: usize) -> Result<()> {
+    let count: i64 = conn.query_row("SELECT COUNT(*) FROM history", [], |r| r.get(0))?;
+    if count > max_entries as i64 {
+        conn.execute(
+            "DELETE FROM history WHERE id NOT IN (
+                SELECT id FROM history ORDER BY last_accessed DESC LIMIT ?
+            )",
+            rusqlite::params![max_entries],
+        )?;
+    }
+    Ok(())
+}
+
+/// 履歴追加時に呼び、LRU で上限を維持する。
+pub fn prune_history(conn: &Connection) -> Result<()> {
+    prune_history_if_needed(conn, HISTORY_MAX_ENTRIES)
 }
 
 pub fn get_cached_archive_entries(conn: &Connection, path: &str) -> Result<Option<(String, i64)>> {

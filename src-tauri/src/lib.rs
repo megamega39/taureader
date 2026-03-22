@@ -25,13 +25,18 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
         .register_uri_scheme_protocol("tra", |ctx, request| {
             tauri::async_runtime::block_on(async {
                 protocol::handle_request(ctx.app_handle(), request).await
             })
         })
         .setup(|app| {
+            // temp_archives の古いディレクトリをクリーンアップ (非同期で起動をブロックしない)
+            let cleanup_handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                commands::archive::cleanup_temp_archives(&cleanup_handle);
+            });
+
             // Initialize App State
             app.manage(std::sync::Arc::new(archive_cache::ArchiveCache::new()));
             app.manage(extraction_queue::ExtractionQueue::new());
@@ -56,11 +61,14 @@ pub fn run() {
             commands::get_special_folders,
             commands::get_network_resources,
             commands::list_entries,
+            commands::list_entries_batch,
             commands::rename_file,
             commands::create_dir,
             commands::delete_file,
             commands::log_to_terminal,
             commands::get_media_data,
+            commands::has_ffmpeg,
+            commands::transcode_video,
             menu::set_menu_visible
         ])
         .run(tauri::generate_context!())

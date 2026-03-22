@@ -1,0 +1,21 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(wc -l /s/myproject/taureader/src/i18n/*.ts)",
+      "Bash(wc -l /s/myproject/taureader/src/stores/*.ts)",
+      "Bash(wc -l /s/myproject/taureader/src/components/*.tsx)",
+      "Bash(wc -l /s/myproject/taureader/src/services/*.ts)",
+      "Bash(xargs wc:*)",
+      "Bash(xargs grep:*)",
+      "Bash(grep -E \"\\\\`.*app-|toolbar-|menu-|address-|status-|loading-|context-|toast-|resizable-\")",
+      "Bash(sed 's/.*className=\"\"\"\"//')",
+      "Bash(sed 's/\"\"\"\".*//')",
+      "Bash(grep -rn 'className=`' s:/myproject/taureader/src --include=\"*.tsx\")",
+      "Bash(sed 's/^\\\\.//g')",
+      "Bash(sed 's/className=\"\"\"\"//')",
+      "Bash(sed 's/\"\"\"\"$//')",
+      "Bash(npx tsc:*)",
+      "Bash(npx vite:*)"
+    ]
+  }
+}

@@ -9,13 +9,17 @@ export function useGlobalKeyboardShortcuts(
   handleToggleFullscreen: () => void,
   handleToggleHelp: () => void
 ) {
-  const nav = useNavigationStore();
-  const media = useMediaStore();
-  const settings = useSettingsStore();
-  const layout = useLayoutStore();
-  const { shortcuts } = useShortcutStore();
+  const shortcuts = useShortcutStore((s) => s.shortcuts);
 
   useEffect(() => {
+    // Pre-build reverse lookup map: key combo -> action (O(1) lookup)
+    const shortcutMap = new Map<string, ShortcutAction>();
+    for (const [action, keys] of Object.entries(shortcuts)) {
+      for (const key of keys) {
+        shortcutMap.set(key, action as ShortcutAction);
+      }
+    }
+
     const handler = (e: KeyboardEvent) => {
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
 
@@ -36,18 +40,16 @@ export function useGlobalKeyboardShortcuts(
       const keyName = key === ' ' ? ' ' : key;
       const combo = mods.length > 0 ? [...mods, keyName].join('+') : keyName;
 
-      // Find the action associated with this combo
-      let foundAction: ShortcutAction | null = null;
-      for (const [action, keys] of Object.entries(shortcuts)) {
-        if (keys.includes(combo)) {
-          foundAction = action as ShortcutAction;
-          break;
-        }
-      }
-
+      const foundAction = shortcutMap.get(combo);
       if (!foundAction) return;
 
       e.preventDefault();
+
+      // Use getState() to avoid subscribing to all store changes
+      const nav = useNavigationStore.getState();
+      const media = useMediaStore.getState();
+      const settings = useSettingsStore.getState();
+      const layout = useLayoutStore.getState();
 
       switch (foundAction) {
         case 'prevPage': media.goPrevPage(); break;
@@ -83,13 +85,5 @@ export function useGlobalKeyboardShortcuts(
     };
     window.addEventListener('keydown', handler);
     return () => window.removeEventListener('keydown', handler);
-  }, [
-    nav,
-    media,
-    settings,
-    layout,
-    shortcuts,
-    handleToggleFullscreen,
-    handleToggleHelp
-  ]);
+  }, [shortcuts, handleToggleFullscreen, handleToggleHelp]);
 }

@@ -16,7 +16,7 @@ export interface TreeState {
   selectedTreePath: string | null;
 
   setTreeRoots: (roots: { name: string; path: AnyPath }[]) => void;
-  setEditingNodeId: (id: string | null) => void;
+  setEditingNodeId: (id: string | AnyPath | null) => void;
   setSelectedTreePath: (path: string | null) => void;
   toggleExpand: (path: AnyPath | string) => void;
   expandPath: (path: AnyPath | string) => void;
@@ -236,7 +236,7 @@ export const useTreeStore = create<TreeState>((set, get) => ({
       for (const r of roots) {
         if (r.type === activeTreePrefix) {
           const normR = normalizePath(r.path).toLowerCase();
-          if (targetPathLower === normR || targetPathLower.startsWith(normR + '/') || targetPathLower.match(new RegExp('^' + normR.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[!]'))) {
+          if (targetPathLower === normR || targetPathLower.startsWith(normR + '/') || targetPathLower.startsWith(normR + '!')) {
             root = r;
             break;
           }
@@ -248,7 +248,7 @@ export const useTreeStore = create<TreeState>((set, get) => ({
     if (!root) {
       for (const r of roots) {
         const normR = normalizePath(r.path).toLowerCase();
-        if (targetPathLower === normR || targetPathLower.startsWith(normR + '/') || targetPathLower.match(new RegExp('^' + normR.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[!]'))) {
+        if (targetPathLower === normR || targetPathLower.startsWith(normR + '/') || targetPathLower.startsWith(normR + '!')) {
           if (!root || r.path.length > root.path.length) {
             root = r;
           }

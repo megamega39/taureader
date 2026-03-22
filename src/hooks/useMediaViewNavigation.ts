@@ -98,11 +98,11 @@ export function useMediaViewNavigation({
       }
       let moved = false;
       if (pendingTurns.val > 0) {
-        if (nextEntry()) { goNextPage(); moved = true; }
-        pendingTurns.val--;
+        if (nextEntry()) { goNextPage(); moved = true; pendingTurns.val--; }
+        else { pendingTurns.val = 0; } // End of list: clear queue to prevent infinite rAF loop
       } else if (pendingTurns.val < 0) {
-        if (prevEntry()) { goPrevPage(); moved = true; }
-        pendingTurns.val++;
+        if (prevEntry()) { goPrevPage(); moved = true; pendingTurns.val++; }
+        else { pendingTurns.val = 0; } // Start of list: clear queue
       }
 
       if (moved || pendingTurns.val !== 0) {

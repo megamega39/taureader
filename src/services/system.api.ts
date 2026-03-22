@@ -1,6 +1,5 @@
 import { open as openDialog, ask as askDialog } from '@tauri-apps/plugin-dialog';
 import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener';
-import { callTauri } from './base.api.ts';
 import { isArchiveOpened, resolveArchivePath } from '../stores/viewerStore.utils';
 
 function getParentDir(path: string): string | null {
@@ -65,7 +64,6 @@ export const SystemAPI = {
       console.error('[SystemAPI] openWithDefaultApp:', e);
     }
   },
-  openWithApp: (path: string, appPath: string) => callTauri<void>('open_with_app', { path, appPath }),
   selectFile: () => openDialog({ multiple: false }).then(res => ({ ok: true as const, data: typeof res === 'string' ? { path: res } : null })),
   selectFolder: () =>
     openDialog({ directory: true, multiple: false }).then(res => ({ ok: true as const, data: typeof res === 'string' ? res : null })),

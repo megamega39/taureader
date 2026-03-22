@@ -43,7 +43,7 @@ interface FlatNode {
 export function FolderTree() {
   const { t } = useTranslation();
 
-  const { treeRoots, treeChildren, expandedPaths, loadingPaths, selectedTreePath, refreshTreeChildren, expandPath, setSelectedTreePath } = useTreeStore(
+  const { treeRoots, treeChildren, expandedPaths, loadingPaths, selectedTreePath, refreshTreeChildren, expandPath, setSelectedTreePath, setEditingNodeId: parentSetEditingNodeId } = useTreeStore(
     useShallow((s) => ({
       treeRoots: s.treeRoots,
       treeChildren: s.treeChildren,
@@ -53,26 +53,15 @@ export function FolderTree() {
       refreshTreeChildren: s.refreshTreeChildren,
       expandPath: s.expandPath,
       setSelectedTreePath: s.setSelectedTreePath,
+      setEditingNodeId: s.setEditingNodeId,
     }))
   );
 
-  const { favorites } = useFavoriteStore(
-    useShallow((s) => ({
-      favorites: s.favorites,
-    }))
-  );
+  const favorites = useFavoriteStore((s) => s.favorites);
 
-  const { currentPath } = useNavigationStore(
-    useShallow((s) => ({
-      currentPath: s.currentPath,
-    }))
-  );
+  const currentPath = useNavigationStore((s) => s.currentPath);
 
-  const { error } = useAppStore(
-    useShallow((s) => ({
-      error: s.error,
-    }))
-  );
+  const error = useAppStore((s) => s.error);
 
   const [favExpanded, setFavExpanded] = useState(false);
   const handleToggleFav = useCallback(() => setFavExpanded(prev => !prev), []);
@@ -222,6 +211,27 @@ export function FolderTree() {
       window.removeEventListener('folder-deleted', onFolderDeleted);
     };
   }, [refreshTreeChildren, expandPath]);
+
+  // Centralized F2 rename handler (instead of per-TreeItemRow listener)
+  useEffect(() => {
+    const handleF2 = (e: KeyboardEvent) => {
+      if (e.key !== 'F2') return;
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
+      // Determine target: selectedTreePath or currentPath
+      const targetPath = selectedTreePath ?? (currentPath ? normalizePath(currentPath) : null);
+      if (!targetPath) return;
+      // Find the node in flatNodes to check conditions
+      const node = flatNodes.find(n => normalizePath(n.path) === normalizePath(targetPath));
+      if (!node) return;
+      if (node.isFavoriteHeader || node.isVirtual) return;
+      if (isArchiveOpened(node.path)) return;
+      if (shouldHideDeleteForFolder(node.path, node.specialFolderType)) return;
+      e.preventDefault();
+      parentSetEditingNodeId(node.path);
+    };
+    window.addEventListener('keydown', handleF2);
+    return () => window.removeEventListener('keydown', handleF2);
+  }, [selectedTreePath, currentPath, flatNodes, parentSetEditingNodeId]);
 
   const { isRestoring, isHydrated, currentLoadId } = useAppStore(
     useShallow((s) => ({
@@ -503,11 +513,7 @@ const TreeItemRow = React.memo(function TreeItemRow({
 
   const setActiveTreePrefix = useLayoutStore((s) => s.setActiveTreePrefix);
 
-  const { loadDirectory } = useNavigationStore(
-    useShallow((s) => ({
-      loadDirectory: s.loadDirectory,
-    }))
-  );
+  const loadDirectory = useNavigationStore((s) => s.loadDirectory);
 
   const setHoveredItem = useLayoutStore((s) => s.setHoveredItem);
 
@@ -622,25 +628,13 @@ const TreeItemRow = React.memo(function TreeItemRow({
     setEditingNodeId(null);
   };
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
-      if (e.key === 'F2' && isSelected && !isArchiveOpened(node.path)) {
-        e.preventDefault();
-        setEditingNodeId(node.path as AnyPath);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isSelected, node.path, setEditingNodeId]);
-
   const hoverTimerRef = useRef<any>(null);
 
   const handleMouseEnter = (e: React.MouseEvent) => {
     if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
     const { clientX, clientY } = e;
     hoverTimerRef.current = setTimeout(() => {
-      setHoveredItem(node.path as AnyPath, { x: clientX, y: clientY });
+      setHoveredItem(node.path, { x: clientX, y: clientY });
     }, 100);
   };
 
@@ -743,14 +737,10 @@ const TreeItemRow = React.memo(function TreeItemRow({
         <FolderContextMenu
           x={contextMenu.x}
           y={contextMenu.y}
-          path={node.path as AnyPath}
-          parentPath={getParentPath(node.path as AnyPath)}
+          path={node.path}
+          parentPath={getParentPath(node.path)}
           isVirtual={isArchiveOpened(node.path)}
           hideDelete={shouldHideDeleteForFolder(node.path, node.specialFolderType)}
-          onExpand={async () => {
-            if (!loaded) await ensureTreeChildren(node.path);
-            toggleExpand(node.id);
-          }}
           onRequestRename={() => {
             setEditingNodeId(node.path);
             setContextMenu(null);

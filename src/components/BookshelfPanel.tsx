@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect } from 'react';
+import { useState, useCallback, useRef, useEffect, memo } from 'react';
 import { useBookshelfStore, type BookshelfNode } from '../stores/bookshelfStore';
 import { useNavigationStore } from '../stores/navigationStore';
 import { SystemAPI } from '../services/api';
@@ -19,7 +19,7 @@ import { BookshelfContextMenu } from './BookshelfContextMenu';
 import styles from './BookshelfPanel.module.css';
 import classicBookshelf from '../assets/icons/classic-bookshelf.svg?url';
 
-export function BookshelfPanel() {
+export const BookshelfPanel = memo(function BookshelfPanel() {
   const { t } = useTranslation();
   const {
     nodes,
@@ -414,4 +414,4 @@ export function BookshelfPanel() {
       )}
     </div>
   );
-}
+});

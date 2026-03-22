@@ -1,24 +1,8 @@
+import { useEffect, useState } from 'react';
 import { useSettingsStore } from '../stores/settingsStore';
 import type { LanguageCode } from './constants';
-import { ja, Translation } from './ja';
-import { en } from './en';
-import { zhCN } from './zh-CN';
-import { zhTW } from './zh-TW';
-import { ko } from './ko';
-import { es } from './es';
-import { de } from './de';
-import { fr } from './fr';
-import { ptBR } from './pt-BR';
-import { ru } from './ru';
-import { uk } from './uk';
-import { it } from './it';
-import { vi } from './vi';
-import { nl } from './nl';
-import { pl } from './pl';
-import { tr } from './tr';
-import { th } from './th';
-import { id } from './id';
-import { hi } from './hi';
+import type { Translation } from './ja';
+import { ja } from './ja';
 
 export type { LanguageCode } from './constants';
 export { VALID_LANGUAGE_CODES } from './constants';
@@ -45,53 +29,75 @@ export const LANGUAGE_OPTIONS: { code: LanguageCode; label: string }[] = [
   { code: 'hi', label: 'हिन्दी' },
 ];
 
-const translations: Record<LanguageCode, Translation> = {
-  ja,
-  en,
-  'zh-CN': zhCN,
-  'zh-TW': zhTW,
-  ko,
-  es,
-  de,
-  fr,
-  'pt-BR': ptBR,
-  ru,
-  uk,
-  it,
-  vi,
-  nl,
-  pl,
-  tr,
-  th,
-  id,
-  hi,
-};
+const translationCache: Partial<Record<LanguageCode, Translation>> = { ja };
+
+async function loadTranslation(code: LanguageCode): Promise<Translation> {
+  const cached = translationCache[code];
+  if (cached) return cached;
+
+  const mod = await (async () => {
+    switch (code) {
+      case 'en': return import('./en');
+      case 'zh-CN': return import('./zh-CN');
+      case 'zh-TW': return import('./zh-TW');
+      case 'ko': return import('./ko');
+      case 'es': return import('./es');
+      case 'de': return import('./de');
+      case 'fr': return import('./fr');
+      case 'pt-BR': return import('./pt-BR');
+      case 'ru': return import('./ru');
+      case 'uk': return import('./uk');
+      case 'it': return import('./it');
+      case 'vi': return import('./vi');
+      case 'nl': return import('./nl');
+      case 'pl': return import('./pl');
+      case 'tr': return import('./tr');
+      case 'th': return import('./th');
+      case 'id': return import('./id');
+      case 'hi': return import('./hi');
+      default: return Promise.resolve({ [code]: ja } as Record<string, Translation>);
+    }
+  })();
+
+  const t = (mod as Record<string, Translation>)[code] ?? ja;
+  translationCache[code] = t;
+  return t;
+}
 
 export function useTranslation() {
   const language = useSettingsStore((s) => s.language) as LanguageCode;
-  const t_data = translations[language] || ja;
+  const [t_data, setTData] = useState<Translation>(() =>
+    language === 'ja' ? ja : translationCache[language] ?? ja
+  );
 
-  /**
-   * Simple translation helper.
-   * Usage: t('settings.title')
-   * With data: t('contextMenu.openWith', { name: 'App' })
-   */
-  const t = (path: string, data?: any): string => {
+  useEffect(() => {
+    if (language === 'ja') {
+      setTData(ja);
+      return;
+    }
+    if (translationCache[language]) {
+      setTData(translationCache[language]!);
+      return;
+    }
+    loadTranslation(language).then(setTData);
+  }, [language]);
+
+  const t = (path: string, data?: Record<string, unknown>): string => {
     const keys = path.split('.');
-    let current: any = t_data;
+    let current: unknown = t_data;
 
     for (const key of keys) {
-      if (current[key] === undefined) {
-        // Fallback to Japanese if key missing in current language
-        let fb: any = ja;
+      if (current && typeof current === 'object' && key in current) {
+        current = (current as Record<string, unknown>)[key];
+      } else {
+        let fb: unknown = ja;
         for (const fbKey of keys) {
-          if (fb[fbKey] === undefined) return path;
-          fb = fb[fbKey];
+          if (!fb || typeof fb !== 'object' || !(fbKey in (fb as object))) return path;
+          fb = (fb as Record<string, unknown>)[fbKey];
         }
         current = fb;
         break;
       }
-      current = current[key];
     }
 
     if (typeof current === 'string') {

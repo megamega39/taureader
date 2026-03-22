@@ -5,6 +5,7 @@ import { AnyPath } from '../types/paths';
 import { useAppStore } from './appStore';
 import { useNavigationStore } from './navigationStore';
 import { useSettingsStore } from './settingsStore';
+import { useLayoutStore } from './layoutStore';
 import { getVisibleEntries as calcVisibleEntries } from './layoutCalculator';
 import { MediaLoader } from './mediaLoader';
 import { useMediaCacheStore } from './mediaCacheStore';
@@ -21,8 +22,8 @@ export interface MediaState {
   lastLoadId: number;
 
   setImageEntries: (entries: DirectoryEntry[]) => void;
-  setSelectedPath: (path: AnyPath | null) => void;
-  setSelectedPaths: (paths: AnyPath[]) => void;
+  setSelectedPath: (path: AnyPath | string | null) => void;
+  setSelectedPaths: (paths: (AnyPath | string)[]) => void;
   setMediaBlobUrl: (url: string | null) => void;
   setMediaBlobUrls: (urls: string[]) => void;
   setMediaType: (t: 'image' | 'video' | 'audio' | null) => void;
@@ -332,6 +333,17 @@ export const useMediaStore = create<MediaState>((set, get) => ({
     );
   },
 }));
+
+// Synchronize with sort order changes: re-sort imageEntries so move() follows file list order
+useLayoutStore.subscribe((state, prevState) => {
+  if (state.fileListSortBy !== prevState.fileListSortBy || state.fileListSortOrder !== prevState.fileListSortOrder) {
+    const store = useMediaStore.getState();
+    if (store.imageEntries.length > 0) {
+      const resorted = getSortedEntries(store.imageEntries);
+      useMediaStore.setState({ imageEntries: resorted });
+    }
+  }
+});
 
 // Synchronize with settings changes synchronously to prevent flicker during View Mode switching
 useSettingsStore.subscribe((state, prevState) => {

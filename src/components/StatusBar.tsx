@@ -32,17 +32,9 @@ export const StatusBar = memo(() => {
 
   const imageDimensions = useMediaCacheStore((s) => s.imageDimensions);
 
-  const { entries } = useNavigationStore(
-    useShallow((s) => ({
-      entries: s.entries,
-    }))
-  );
+  const entries = useNavigationStore((s) => s.entries);
 
-  const { error } = useAppStore(
-    useShallow((s) => ({
-      error: s.error,
-    }))
-  );
+  const error = useAppStore((s) => s.error);
 
   const scaleMode = useSettingsStore((s) => s.scaleMode);
   const zoomLevel = useLayoutStore((s) => s.zoomLevel);

@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from 'react';
+import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { normalizePath } from '../stores/viewerStore.utils';
 import { FileIcon } from './FileIcon';
@@ -25,32 +25,34 @@ interface GridItemProps {
   onContextMenu: (e: React.MouseEvent, entry: DirectoryEntry) => void;
   onHover: (path: string | null, pos?: { x: number; y: number }) => void;
   thumbnailSize: number;
+  /** スクロール中は true。この間はサムネイル取得を遅延。 */
+  isScrolling?: boolean;
 }
 
-const GridItem = React.memo(({ entry, isSelected, onSelect, onDoubleClick, onContextMenu, onHover, thumbnailSize }: GridItemProps) => {
+const GridItem = React.memo(({ entry, isSelected, onSelect, onDoubleClick, onContextMenu, onHover, thumbnailSize, isScrolling }: GridItemProps) => {
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
-    let timer: any = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
 
-    const loadThumb = async () => {
+    const loadThumb = () => {
       const ext = entry.path.split('.').pop()?.toLowerCase();
       const supportThumbs = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'zip', 'rar', '7z', 'cbz', 'cbr'];
       const isSupportable = entry.isDirectory || (ext && supportThumbs.includes(ext));
 
       if (isSupportable) {
-        // Debounce: wait for 150ms of stability before requesting
+        const delay = isScrolling ? 300 : 50;
         timer = setTimeout(async () => {
           try {
             const res = await FileSystemAPI.getThumbnail(entry.path, thumbnailSize, thumbnailSize);
             if (active && res.ok && res.data) {
               setThumbUrl(res.data);
             }
-          } catch (err) {
+          } catch {
             // ignore
           }
-        }, 50);
+        }, delay);
       }
     };
 
@@ -59,7 +61,7 @@ const GridItem = React.memo(({ entry, isSelected, onSelect, onDoubleClick, onCon
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [entry.path, entry.isDirectory, thumbnailSize]);
+  }, [entry.path, entry.isDirectory, thumbnailSize, isScrolling]);
 
   const hoverTimerRef = useRef<any>(null);
 
@@ -110,6 +112,8 @@ const GridItem = React.memo(({ entry, isSelected, onSelect, onDoubleClick, onCon
 
 GridItem.displayName = 'GridItem';
 
+const SCROLL_IDLE_MS = 200;
+
 export function FileGridView({
   entries,
   selectedPaths,
@@ -118,9 +122,30 @@ export function FileGridView({
   onContextMenu,
   onHover,
 }: FileGridViewProps) {
-  const { gridThumbnailSize } = useSettingsStore();
+  const gridThumbnailSize = useSettingsStore((s) => s.gridThumbnailSize);
   const parentRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
+  const [isScrolling, setIsScrolling] = useState(false);
+  const scrollIdleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const handleScroll = useCallback(() => {
+    setIsScrolling(true);
+    if (scrollIdleRef.current) clearTimeout(scrollIdleRef.current);
+    scrollIdleRef.current = setTimeout(() => {
+      scrollIdleRef.current = null;
+      setIsScrolling(false);
+    }, SCROLL_IDLE_MS);
+  }, []);
+
+  useEffect(() => {
+    const el = parentRef.current;
+    if (!el) return;
+    el.addEventListener('scroll', handleScroll, { passive: true });
+    return () => {
+      el.removeEventListener('scroll', handleScroll);
+      if (scrollIdleRef.current) clearTimeout(scrollIdleRef.current);
+    };
+  }, [handleScroll]);
 
   // Use a Set for selected paths to make lookups O(1) in the render loop
   const selectedPathsSet = React.useMemo(() => {
@@ -227,6 +252,7 @@ export function FileGridView({
                     onContextMenu={onContextMenu}
                     onHover={onHover}
                     thumbnailSize={gridThumbnailSize}
+                    isScrolling={isScrolling}
                   />
                 );
               })}

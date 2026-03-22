@@ -1,9 +1,13 @@
 import React from 'react';
 import { ArrowLeft, ArrowRight, CornerLeftUp, RefreshCw, List, LayoutGrid, Search } from 'lucide-react';
-import { useViewerStore } from '../stores/viewerStore';
+import { useNavigationStore } from '../stores/navigationStore';
+import { useMediaStore } from '../stores/mediaStore';
 
 export const MainToolbar: React.FC<{ onOpenFolder: () => void }> = ({ onOpenFolder }) => {
-  const { currentPath, setCurrentPath, goNext, goPrev } = useViewerStore();
+  const currentPath = useNavigationStore((s) => s.currentPath);
+  const setCurrentPath = useNavigationStore((s) => s.setCurrentPath);
+  const goNext = useMediaStore((s) => s.goNext);
+  const goPrev = useMediaStore((s) => s.goPrev);
 
   return (
     <div className="main-toolbar">
@@ -32,7 +36,7 @@ export const MainToolbar: React.FC<{ onOpenFolder: () => void }> = ({ onOpenFold
         <input
           type="text"
           className="address-input"
-          value={currentPath}
+          value={currentPath ?? ''}
           onChange={(e) => setCurrentPath(e.target.value)}
         />
         <button className="address-go-btn" onClick={onOpenFolder}>移動</button>

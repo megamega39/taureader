@@ -7,6 +7,50 @@
   font-family: var(--font-family);
 }
 
+/* フィルターバー: 横幅を可変に */
+.filterBar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: var(--win-bg);
+  border-bottom: 1px solid var(--border-main);
+  min-width: 0;
+}
+
+.filterInput {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 6px;
+  font-size: var(--sidebar-font-size, 12px);
+  border: 1px solid var(--border-main);
+  border-radius: 2px;
+  background: var(--win-bg-white);
+  outline: none;
+}
+
+.filterInput:focus {
+  border-color: var(--border-accent);
+}
+
+.filterClear {
+  flex-shrink: 0;
+  padding: 2px 6px;
+  font-size: 14px;
+  line-height: 1;
+  border: 1px solid var(--border-main);
+  border-radius: 2px;
+  background: var(--win-bg-light);
+  cursor: pointer;
+  color: var(--text-muted);
+}
+
+.filterClear:hover {
+  background: var(--border-light);
+  color: var(--text-main);
+}
+
 .fileListHeader {
   flex: 0 0 auto;
   display: flex;
@@ -180,11 +224,6 @@
   font-weight: bold;
 }
 
-
-
-.errorOverlay {
-  background: rgba(100, 0, 0, 0.6);
-}
 .errorContent {
   display: flex;
   flex-direction: column;

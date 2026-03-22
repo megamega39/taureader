@@ -8,6 +8,26 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(async () => ({
   plugins: [react()],
 
+  build: {
+    // Tauri uses WebView2 (Chromium) on Windows
+    target: 'chrome120',
+    rollupOptions: {
+      output: {
+        manualChunks: (id) => {
+          if (id.includes('node_modules/react/') || id.includes('node_modules/react-dom/') || id.includes('node_modules/scheduler/')) {
+            return 'react';
+          }
+          if (id.includes('node_modules/zustand')) {
+            return 'zustand';
+          }
+          if (id.includes('node_modules/lucide-react')) {
+            return 'lucide';
+          }
+        },
+      },
+    },
+  },
+
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
   // 1. prevent Vite from obscuring rust errors

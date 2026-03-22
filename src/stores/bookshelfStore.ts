@@ -127,10 +127,33 @@ export const useBookshelfStore = create<BookshelfState>((set, get) => ({
 
   removeNode: (id) => {
     set((s) => {
+      // Collect all descendant IDs to clean up expandedIds
+      const collectDescendantIds = (nodes: BookshelfNode[]): string[] => {
+        const ids: string[] = [];
+        for (const n of nodes) {
+          ids.push(n.id);
+          if (n.type === 'category') ids.push(...collectDescendantIds(n.children));
+        }
+        return ids;
+      };
+      const findNodeById = (nodes: BookshelfNode[]): BookshelfNode | null => {
+        for (const n of nodes) {
+          if (n.id === id) return n;
+          if (n.type === 'category') {
+            const found = findNodeById(n.children);
+            if (found) return found;
+          }
+        }
+        return null;
+      };
+      const target = findNodeById(s.nodes);
+      const idsToRemove = new Set(
+        target ? (target.type === 'category' ? [id, ...collectDescendantIds(target.children)] : [id]) : [id]
+      );
+
       const remove = (list: BookshelfNode[]): BookshelfNode[] =>
         list.filter((n) => n.id !== id).map((n) => (n.type === 'category' ? { ...n, children: remove(n.children) } : n));
-      const nextExpanded = new Set(s.expandedIds);
-      nextExpanded.delete(id);
+      const nextExpanded = new Set([...s.expandedIds].filter(eid => !idsToRemove.has(eid)));
       if (s.selectedId === id) return { nodes: remove(s.nodes), expandedIds: nextExpanded, selectedId: null };
       return { nodes: remove(s.nodes), expandedIds: nextExpanded };
     });

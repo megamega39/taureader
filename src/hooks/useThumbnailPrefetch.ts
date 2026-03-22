@@ -6,6 +6,8 @@ const SUPPORTED_EXT = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp', 'zip', 'rar',
 const PREFETCH_AHEAD_ROWS = 5;
 const MAX_PREFETCH_PER_BATCH = 20;
 const BATCH_DELAY_MS = 50;
+/** スクロール停止後、このミリ秒経過してからプリフェッチ開始（スクロール中の負荷軽減） */
+const SCROLL_IDLE_MS = 200;
 
 function supportsThumbnail(e: DirectoryEntry): boolean {
   if (e.isDirectory) return true;
@@ -28,6 +30,8 @@ export function useThumbnailPrefetch(
   const prefetchedRef = useRef<Set<string>>(new Set());
   const lastScrollRef = useRef<number>(0);
   const rafRef = useRef<number>(0);
+  const scrollIdleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const batchTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   useEffect(() => {
     if (!enabled || !parentRef.current || entries.length === 0 || columnCount < 1) return;
@@ -74,23 +78,36 @@ export function useThumbnailPrefetch(
         if (toPrefetch.length >= MAX_PREFETCH_PER_BATCH) break;
       }
 
+      // Clear previous batch timers
+      for (const id of batchTimersRef.current) clearTimeout(id);
+      batchTimersRef.current = [];
+
       for (let i = 0; i < toPrefetch.length; i++) {
         const e = toPrefetch[i];
         prefetchedRef.current.add(e.path);
         const url = constructMediaUrl(e.path, true);
-        setTimeout(() => {
+        const timerId = setTimeout(() => {
           const img = new Image();
           img.src = url;
         }, i * BATCH_DELAY_MS);
+        batchTimersRef.current.push(timerId);
       }
     };
 
+    const schedulePrefetch = () => {
+      if (scrollIdleTimerRef.current) clearTimeout(scrollIdleTimerRef.current);
+      scrollIdleTimerRef.current = setTimeout(() => {
+        scrollIdleTimerRef.current = null;
+        if (rafRef.current) cancelAnimationFrame(rafRef.current);
+        rafRef.current = requestAnimationFrame(() => {
+          rafRef.current = 0;
+          runPrefetch();
+        });
+      }, SCROLL_IDLE_MS);
+    };
+
     const handleScroll = () => {
-      if (rafRef.current) cancelAnimationFrame(rafRef.current);
-      rafRef.current = requestAnimationFrame(() => {
-        rafRef.current = 0;
-        runPrefetch();
-      });
+      schedulePrefetch();
     };
 
     el.addEventListener('scroll', handleScroll, { passive: true });
@@ -98,7 +115,10 @@ export function useThumbnailPrefetch(
 
     return () => {
       el.removeEventListener('scroll', handleScroll);
+      if (scrollIdleTimerRef.current) clearTimeout(scrollIdleTimerRef.current);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      for (const id of batchTimersRef.current) clearTimeout(id);
+      batchTimersRef.current = [];
     };
   }, [parentRef, entries, columnCount, thumbnailSize, rowCount, enabled]);
 }

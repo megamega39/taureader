@@ -30,7 +30,7 @@ export interface NavigationState {
   currentLoadId: number;
 
   loadDirectory: (path: AnyPath | string, opts?: { pushHistory?: boolean; skipSelect?: boolean; selectedPath?: AnyPath; skipReveal?: boolean }) => Promise<void>;
-  setCurrentPath: (path: AnyPath | null) => void;
+  setCurrentPath: (path: AnyPath | string | null) => void;
   goBack: () => void;
   goForward: () => void;
   goUp: () => void;
@@ -90,7 +90,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
     return str.split(/[/\\]/).filter(Boolean).length > 1;
   },
 
-  setCurrentPath: (path) => set({ currentPath: path }),
+  setCurrentPath: (path) => set({ currentPath: path != null ? (path as AnyPath) : null }),
 
   goBack: () => {
     const { historyIndex, history, loadDirectory } = get();
@@ -155,7 +155,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
     appStore.setFileListFilter('');
     set({ isLoading: true, error: null, currentLoadId: loadId });
 
-    const normPath = normalizePath(path);
+    const normPath = normalizePath(path as string);
     const normPathNoPrefix = stripPathPrefix(normPath);
     const resolvedPath = ensureOpenedPath(normPathNoPrefix);
     if (normPath !== normPathNoPrefix) {

@@ -2,7 +2,7 @@ use sevenz_rust::SevenZReader;
 use std::collections::{HashMap, VecDeque};
 use std::fs::File;
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use zip::ZipArchive;
 
 pub struct ArchiveCache {
@@ -10,13 +10,15 @@ pub struct ArchiveCache {
     pub zip_order: Mutex<VecDeque<String>>,
     pub sevenz_handles: Mutex<HashMap<String, std::sync::Arc<Mutex<SevenZReader<File>>>>>,
     pub sevenz_order: Mutex<VecDeque<String>>,
-    // Proposal C: Data Cache
-    pub data_cache: Mutex<HashMap<String, Vec<u8>>>,
+    // Proposal C: Data Cache (Arc to avoid cloning large buffers)
+    pub data_cache: Mutex<HashMap<String, Arc<Vec<u8>>>>,
     pub data_order: Mutex<VecDeque<String>>,
     pub max_data_cache: usize,
     // Proposal D: Temp Dir
     pub temp_dir: Mutex<Option<(String, PathBuf)>>,
     pub extraction_cache: Mutex<HashMap<String, PathBuf>>,
+    pub extraction_order: Mutex<VecDeque<String>>,
+    pub max_extraction_cache: usize,
 }
 
 impl ArchiveCache {
@@ -31,6 +33,8 @@ impl ArchiveCache {
             max_data_cache: 10,
             temp_dir: Mutex::new(None),
             extraction_cache: Mutex::new(HashMap::new()),
+            extraction_order: Mutex::new(VecDeque::new()),
+            max_extraction_cache: 8,
         }
     }
 
@@ -100,12 +104,12 @@ impl ArchiveCache {
         Ok(handle)
     }
 
-    pub fn get_cached_data(&self, path: &str) -> Option<Vec<u8>> {
+    pub fn get_cached_data(&self, path: &str) -> Option<Arc<Vec<u8>>> {
         let data_cache = self.data_cache.lock().unwrap();
         data_cache.get(path).cloned()
     }
 
-    pub fn add_cached_data(&self, path: String, data: Vec<u8>) {
+    pub fn add_cached_data(&self, path: String, data: Arc<Vec<u8>>) {
         let mut data_cache = self.data_cache.lock().unwrap();
         let mut data_order = self.data_order.lock().unwrap();
 
@@ -141,12 +145,31 @@ impl ArchiveCache {
     }
 
     pub fn get_extraction_path(&self, archive_path: &str) -> Option<PathBuf> {
-        let guard = self.extraction_cache.lock().unwrap();
-        guard.get(archive_path).cloned()
+        let cache = self.extraction_cache.lock().unwrap();
+        let mut order = self.extraction_order.lock().unwrap();
+        if let Some(path) = cache.get(archive_path).cloned() {
+            if let Some(pos) = order.iter().position(|p| p == archive_path) {
+                order.remove(pos);
+            }
+            order.push_back(archive_path.to_string());
+            Some(path)
+        } else {
+            None
+        }
     }
 
     pub fn set_extraction_path(&self, archive_path: String, temp_path: PathBuf) {
-        let mut guard = self.extraction_cache.lock().unwrap();
-        guard.insert(archive_path, temp_path);
+        let mut cache = self.extraction_cache.lock().unwrap();
+        let mut order = self.extraction_order.lock().unwrap();
+        if let Some(pos) = order.iter().position(|p| p == &archive_path) {
+            order.remove(pos);
+        }
+        order.push_back(archive_path.clone());
+        cache.insert(archive_path.clone(), temp_path);
+        while order.len() > self.max_extraction_cache {
+            if let Some(oldest) = order.pop_front() {
+                cache.remove(&oldest);
+            }
+        }
     }
 }

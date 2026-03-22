@@ -21,6 +21,25 @@ export const FileSystemAPI = {
       }))
     };
   },
+  /** 複数パスをまとめて取得。IPC 回数を減らす。 */
+  listDirectoryBatch: async (paths: string[]): Promise<Result<any[][]>> => {
+    if (paths.length === 0) return { ok: true, data: [] };
+    const res = await callTauri<any[][]>('list_entries_batch', { paths });
+    if (!res.ok) return res;
+    return {
+      ok: true,
+      data: res.data.map(entries =>
+        entries.map((f: { path: string; name: string; is_dir: boolean; size: number; mtime: number }) => ({
+          path: f.path,
+          name: f.name,
+          isDirectory: f.is_dir,
+          size: f.size,
+          mtime: f.mtime,
+          isArchive: isArchivePath(f.path),
+        }))
+      ),
+    };
+  },
   getFileIcon: async (_absPath: string): Promise<Result<string>> => ({ ok: true, data: '' }),
   createFolder: (parentPath: string, name: string) => callTauri<void>('create_dir', { path: `${parentPath}/${name}` }),
   renameFolder: (path: string, newName: string) => callTauri<void>('rename_file', { path, newName }),

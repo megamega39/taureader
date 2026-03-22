@@ -11,7 +11,7 @@ use tokio::sync::{Mutex, Notify, RwLock};
 #[derive(Clone)]
 enum ExtractionState {
     Pending,
-    Ready(Result<Vec<u8>>),
+    Ready(Result<Arc<Vec<u8>>>),
 }
 
 pub struct ExtractionQueue {
@@ -31,7 +31,7 @@ impl ExtractionQueue {
         archive_path: &str,
         inner_path: &str,
         cache: Arc<ArchiveCache>,
-    ) -> Result<Vec<u8>> {
+    ) -> Result<Arc<Vec<u8>>> {
         let key = format!("{}!{}", archive_path, inner_path);
 
         if let Some(data) = cache.get_cached_data(&key) {
@@ -70,9 +70,10 @@ impl ExtractionQueue {
             extract_single_entry(&archive_path, &inner_path, cache_clone.as_ref())
         });
 
-        let result = join.await.map_err(|e| {
-            crate::error::AppError::Internal(format!("Join error: {}", e))
-        })?;
+        let result = match join.await {
+            Ok(r) => r.map(Arc::new),
+            Err(e) => Err(crate::error::AppError::Internal(format!("Join error: {}", e))),
+        };
 
         {
             let mut guard = state.write().await;
@@ -81,8 +82,9 @@ impl ExtractionQueue {
         notify_clone.notify_waiters();
 
         if let Ok(ref data) = result {
-            cache.add_cached_data(key.clone(), data.clone());
+            cache.add_cached_data(key.clone(), Arc::clone(data));
         }
+        // 成功・失敗どちらの場合も in_flight から削除（メモリリーク防止）
         self.in_flight.lock().await.remove(&key);
 
         result

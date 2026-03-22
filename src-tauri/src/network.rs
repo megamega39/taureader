@@ -72,10 +72,9 @@ fn enumerate_network_resources_impl(
 
     let mut buffer_size: u32 = 16384;
     let mut buffer: Vec<u8> = vec![0; buffer_size as usize];
-    let mut count: u32 = 0;
+    let mut count: u32 = 0xFFFF;
 
     loop {
-        count = 0xFFFF;
         buffer_size = buffer.len() as u32;
 
         let ret = unsafe {
@@ -134,6 +133,7 @@ fn enumerate_network_resources_impl(
                 enumerate_network_resources_impl(results, Some(&nr_copy as *const _), depth + 1);
             }
         }
+        count = 0xFFFF;
     }
 
     unsafe {

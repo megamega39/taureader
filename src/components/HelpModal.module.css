@@ -104,6 +104,12 @@
   margin-bottom: 4px;
 }
 
+.shortcutNote {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+}
+
 .shortcutGrid {
   display: flex;
   flex-direction: column;

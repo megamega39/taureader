@@ -1,10 +1,12 @@
 import { DirectoryEntry } from '../types';
 import { MediaAPI } from '../services/api';
+import { isImagePath } from './viewerStore.utils';
 
 export class MediaLoader {
   private static imageWorker: Worker | null = null;
   private static decodingCount = 0;
   private static MAX_DECODE = 8;
+  private static DECODE_TIMEOUT = 5000;
 
   static getWorker(): Worker {
     if (!this.imageWorker) {
@@ -20,9 +22,8 @@ export class MediaLoader {
     isCancelled: () => boolean
   ) {
     if (isCancelled()) return;
-    
+
     // SAFETY: Only preload images. Videos/Audio are too large and expensive to pre-fetch.
-    const { isImagePath } = await import('./viewerStore.utils');
     const filteredBatch = batch.filter(e => isImagePath(e.name));
     if (filteredBatch.length === 0) return;
 
@@ -38,17 +39,22 @@ export class MediaLoader {
         onUrlFetched(path, url);
         onDimensionEnsured(path, url);
 
-        // Web Worker decoding
+        // Web Worker decoding with timeout to prevent listener leaks
         if (this.decodingCount < this.MAX_DECODE) {
           this.decodingCount++;
           const worker = this.getWorker();
-          const id = Math.random(); 
+          const id = Math.random();
           worker.postMessage({ url, id });
-          
+
+          const cleanup = () => {
+            this.decodingCount--;
+            worker.removeEventListener('message', onMsg);
+          };
+          const timeoutId = setTimeout(cleanup, this.DECODE_TIMEOUT);
           const onMsg = (ev: MessageEvent) => {
             if (ev.data.id === id) {
-              this.decodingCount--;
-              worker.removeEventListener('message', onMsg);
+              clearTimeout(timeoutId);
+              cleanup();
             }
           };
           worker.addEventListener('message', onMsg);

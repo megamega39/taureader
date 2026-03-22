@@ -1,9 +1,10 @@
-import { memo } from 'react';
+import { memo, lazy, Suspense } from 'react';
 import { NavigationBar } from '../NavigationBar';
 import { AddressBar } from '../AddressBar';
-import { SettingsModal } from '../SettingsModal';
-import { HelpModal } from '../HelpModal';
 import styles from '../../App.module.css';
+
+const SettingsModal = lazy(() => import('../SettingsModal').then((m) => ({ default: m.SettingsModal })));
+const HelpModal = lazy(() => import('../HelpModal').then((m) => ({ default: m.HelpModal })));
 
 interface AppHeaderProps {
   showSettings: boolean;
@@ -19,8 +20,16 @@ export const AppHeader = memo(({ showSettings, setShowSettings, showHelp, setSho
         setShowSettings={setShowSettings}
         setShowHelp={setShowHelp}
       />
-      {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
-      {showHelp && <HelpModal onClose={() => setShowHelp(false)} />}
+      {showSettings && (
+        <Suspense fallback={null}>
+          <SettingsModal onClose={() => setShowSettings(false)} />
+        </Suspense>
+      )}
+      {showHelp && (
+        <Suspense fallback={null}>
+          <HelpModal onClose={() => setShowHelp(false)} />
+        </Suspense>
+      )}
       <AddressBar />
     </div>
   );

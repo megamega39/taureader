@@ -18,6 +18,8 @@
     "core:window:allow-set-fullscreen",
     "core:window:allow-set-decorations",
     "dialog:allow-ask",
-    "dialog:allow-open"
+    "dialog:allow-open",
+    "shell:allow-execute",
+    "shell:allow-stdin-write"
   ]
 }

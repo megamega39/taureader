@@ -1,6 +1,7 @@
-import { memo } from 'react';
+import { memo, lazy, Suspense } from 'react';
 import { FolderTree } from '../FolderTree';
-import { BookshelfPanel } from '../BookshelfPanel';
+
+const BookshelfPanel = lazy(() => import('../BookshelfPanel').then((m) => ({ default: m.BookshelfPanel })));
 import { FileList } from '../FileList';
 import { ResizableDivider } from '../ResizableDivider';
 import { useLayoutStore } from '../../stores/layoutStore';
@@ -29,7 +30,13 @@ export const AppSidebar = memo(() => {
           className={styles.appFolderPane}
           style={{ height: folderPaneHeight, minHeight: folderPaneHeight }}
         >
-          {showBookshelfPanel ? <BookshelfPanel /> : <FolderTree />}
+          {showBookshelfPanel ? (
+            <Suspense fallback={<div style={{ height: folderPaneHeight, minHeight: folderPaneHeight, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted, #888)' }}>…</div>}>
+              <BookshelfPanel />
+            </Suspense>
+          ) : (
+            <FolderTree />
+          )}
         </div>
         <ResizableDivider
           orientation="vertical"

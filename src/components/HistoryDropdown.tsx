@@ -1,5 +1,5 @@
 import { Check, Folder, FileArchive, Monitor, File } from 'lucide-react';
-import { useViewerStore } from '../stores/viewerStore';
+import { useNavigationStore } from '../stores/navigationStore';
 import { useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { useTranslation } from '../i18n';
 
@@ -10,7 +10,9 @@ interface HistoryDropdownProps {
 
 export function HistoryDropdown({ onClose, anchorRect }: HistoryDropdownProps) {
     const { t } = useTranslation();
-    const { history, historyIndex, jumpToHistory } = useViewerStore();
+    const history = useNavigationStore((s) => s.history);
+    const historyIndex = useNavigationStore((s) => s.historyIndex);
+    const jumpToHistory = useNavigationStore((s) => s.jumpToHistory);
     const dropdownRef = useRef<HTMLDivElement>(null);
     const [leftPos, setLeftPos] = useState(0);
 

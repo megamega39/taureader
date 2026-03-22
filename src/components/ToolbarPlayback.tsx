@@ -8,13 +8,12 @@ import { useTranslation } from '../i18n';
 export function ToolbarPlayback() {
     const { t } = useTranslation();
     const mediaType = useMediaStore((s) => s.mediaType);
-    const {
-        loopEnabled,
-        toggleLoop,
-        playbackRate,
-        setPlaybackRate,
-    } = useMediaPlayerStore();
-    const { autoPlay, setAutoPlay } = useSettingsStore();
+    const loopEnabled = useMediaPlayerStore((s) => s.loopEnabled);
+    const toggleLoop = useMediaPlayerStore((s) => s.toggleLoop);
+    const playbackRate = useMediaPlayerStore((s) => s.playbackRate);
+    const setPlaybackRate = useMediaPlayerStore((s) => s.setPlaybackRate);
+    const autoPlay = useSettingsStore((s) => s.autoPlay);
+    const setAutoPlay = useSettingsStore((s) => s.setAutoPlay);
 
     const SPEED_OPTIONS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 

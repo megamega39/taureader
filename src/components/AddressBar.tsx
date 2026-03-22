@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { useViewerStore } from '../stores/viewerStore';
+import { useNavigationStore } from '../stores/navigationStore';
 import { splitArchivePath } from '../utils/vfsUtils';
 import { ChevronRight, Edit2 } from 'lucide-react';
 import styles from './AddressBar.module.css';
@@ -7,8 +7,8 @@ import { useTranslation } from '../i18n';
 
 export function AddressBar() {
   const { t } = useTranslation();
-  const currentPath = useViewerStore((s) => s.currentPath);
-  const loadDirectory = useViewerStore((s) => s.loadDirectory);
+  const currentPath = useNavigationStore((s) => s.currentPath);
+  const loadDirectory = useNavigationStore((s) => s.loadDirectory);
 
   const [inputValue, setInputValue] = useState('');
   const [isEditing, setIsEditing] = useState(false);

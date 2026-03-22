@@ -1,29 +1,82 @@
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useState, useCallback } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import { useMediaLifecycle } from '../hooks/useMediaLifecycle';
+import { useTranslation } from '../i18n';
+import { openPath } from '@tauri-apps/plugin-opener';
+import { constructMediaUrl } from '../services/base.api';
 
 interface Props {
     src: string;
+    filePath?: string;
     autoPlay: boolean;
     loop: boolean;
     onEnded: () => void;
 }
 
-export function MediaVideo({ src, autoPlay, loop, onEnded }: Props) {
+type TranscodeState = 'idle' | 'transcoding' | 'done' | 'failed' | 'no-ffmpeg';
+
+export function MediaVideo({ src, filePath, autoPlay, loop, onEnded }: Props) {
+    const { t } = useTranslation();
     const videoRef = useRef<HTMLVideoElement>(null);
+    const [codecError, setCodecError] = useState(false);
+    const [transcodeState, setTranscodeState] = useState<TranscodeState>('idle');
+    const [transcodedSrc, setTranscodedSrc] = useState<string | null>(null);
 
-    // Using the unified media lifecycle hook
-    useMediaLifecycle(videoRef, src, { loop });
+    // The actual src to use (transcoded or original)
+    const activeSrc = transcodedSrc ?? src;
 
+    useMediaLifecycle(videoRef, activeSrc, { loop });
+
+    // Reset state when src changes
     useEffect(() => {
-        const el = videoRef.current;
-        if (!el) return;
-
-        // Diagnostic: Check HEVC support
-        const canPlayHEVC = el.canPlayType('video/mp4; codecs="hvc1"');
-        console.log('[MediaVideo] Codec Support - HEVC (H.265):', canPlayHEVC || 'not supported');
-        const canPlayAVC = el.canPlayType('video/mp4; codecs="avc1.42E01E"');
-        console.log('[MediaVideo] Codec Support - AVC (H.264):', canPlayAVC || 'not supported');
+        setCodecError(false);
+        setTranscodeState('idle');
+        setTranscodedSrc(null);
     }, [src]);
+
+    // Auto-transcode when codec error is detected
+    const startTranscode = useCallback(async () => {
+        if (!filePath) return;
+
+        // Check if ffmpeg is available
+        try {
+            const hasFfmpeg = await invoke<boolean>('has_ffmpeg');
+            if (!hasFfmpeg) {
+                setTranscodeState('no-ffmpeg');
+                return;
+            }
+        } catch {
+            setTranscodeState('no-ffmpeg');
+            return;
+        }
+
+        setTranscodeState('transcoding');
+        try {
+            const transcodedPath = await invoke<string>('transcode_video', { path: filePath });
+            const url = constructMediaUrl(transcodedPath);
+            setTranscodedSrc(url);
+            setTranscodeState('done');
+            setCodecError(false);
+        } catch (e) {
+            console.error('[MediaVideo] Transcode failed:', e);
+            setTranscodeState('failed');
+        }
+    }, [filePath]);
+
+    const handleOpenExternal = useCallback(async () => {
+        if (!filePath) return;
+        try {
+            await openPath(filePath);
+        } catch (e) {
+            console.error('[MediaVideo] Failed to open externally:', e);
+        }
+    }, [filePath]);
+
+    const handleCodecError = useCallback(() => {
+        setCodecError(true);
+        // Auto-start transcoding
+        startTranscode();
+    }, [startTranscode]);
 
     return (
         <div className="media-video-wrap" style={{
@@ -33,42 +86,23 @@ export function MediaVideo({ src, autoPlay, loop, onEnded }: Props) {
             alignItems: 'center',
             justifyContent: 'center',
             background: '#000',
-            overflow: 'hidden'
+            overflow: 'hidden',
+            position: 'relative',
         }}>
             <video
                 ref={videoRef}
-                src={src}
+                src={activeSrc}
                 controls
                 autoPlay={autoPlay}
                 preload="metadata"
-                onLoadedMetadata={(e) => {
-                    const v = e.currentTarget;
-                    console.log('[MediaVideo] Metadata Loaded:', {
-                        src: v.currentSrc,
-                        dimensions: `${v.videoWidth}x${v.videoHeight}`,
-                        duration: v.duration
-                    });
-                }}
-                onLoadedData={() => { }}
-                onCanPlay={() => { }}
                 onPlaying={(e) => {
                     const v = e.currentTarget;
-                    console.log('[MediaVideo] Playing:', {
-                        hasVideo: v.videoWidth > 0,
-                        dimensions: `${v.videoWidth}x${v.videoHeight}`
-                    });
+                    if (v.videoWidth === 0 && v.videoHeight === 0 && !transcodedSrc) {
+                        handleCodecError();
+                    }
                 }}
                 onEnded={onEnded}
-                onError={(e) => {
-                    const video = e.currentTarget;
-                    console.error('[MediaVideo] Playback Error:', {
-                        code: video.error?.code,
-                        message: video.error?.message,
-                        src: video.src,
-                        networkState: video.networkState,
-                        readyState: video.readyState
-                    });
-                }}
+                onError={() => {}}
                 className="media-video"
                 style={{
                     display: 'block',
@@ -77,10 +111,76 @@ export function MediaVideo({ src, autoPlay, loop, onEnded }: Props) {
                     width: '100%',
                     height: '100%',
                     objectFit: 'contain',
-                    opacity: 1,
-                    transition: 'opacity 0.2s'
                 }}
             />
+            {codecError && transcodeState !== 'done' && (
+                <div style={{
+                    position: 'absolute',
+                    inset: 0,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: 'rgba(0, 0, 0, 0.85)',
+                    color: '#fff',
+                    gap: 12,
+                    padding: 24,
+                    zIndex: 10,
+                }}>
+                    {transcodeState === 'transcoding' && (
+                        <>
+                            <div style={{
+                                width: 32, height: 32,
+                                border: '3px solid #555',
+                                borderTopColor: '#0078d4',
+                                borderRadius: '50%',
+                                animation: 'spin 0.8s linear infinite',
+                            }} />
+                            <div style={{ fontSize: 14 }}>
+                                {t('media.codecTranscoding')}
+                            </div>
+                        </>
+                    )}
+                    {transcodeState === 'failed' && (
+                        <>
+                            <div style={{ fontSize: 14, fontWeight: 600 }}>
+                                {t('media.codecTranscodeFailed')}
+                            </div>
+                            {filePath && (
+                                <button onClick={handleOpenExternal} style={btnStyle}>
+                                    {t('media.codecOpenExternal')}
+                                </button>
+                            )}
+                        </>
+                    )}
+                    {transcodeState === 'no-ffmpeg' && (
+                        <>
+                            <div style={{ fontSize: 14, fontWeight: 600, textAlign: 'center' }}>
+                                {t('media.codecUnsupported')}
+                            </div>
+                            <div style={{ fontSize: 12, color: '#aaa', textAlign: 'center', maxWidth: 400 }}>
+                                {t('media.codecNoFfmpeg')}
+                            </div>
+                            {filePath && (
+                                <button onClick={handleOpenExternal} style={btnStyle}>
+                                    {t('media.codecOpenExternal')}
+                                </button>
+                            )}
+                        </>
+                    )}
+                </div>
+            )}
         </div>
     );
 }
+
+const btnStyle: React.CSSProperties = {
+    padding: '6px 16px',
+    fontSize: 12,
+    background: '#444',
+    color: '#fff',
+    border: '1px solid #666',
+    borderRadius: 4,
+    cursor: 'pointer',
+    marginTop: 4,
+};

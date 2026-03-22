@@ -99,7 +99,7 @@ export const useShortcutStore = create<ShortcutState>()(
       resetToDefault: () => set({ shortcuts: { ...DEFAULT_SHORTCUTS } }),
     }),
     {
-      name: 'reederr-shortcuts',
+      name: 'taureader-shortcuts',
       merge: (persisted, current) => {
         const p = persisted as { shortcuts?: Record<string, string[]> };
         if (!p?.shortcuts) return current;

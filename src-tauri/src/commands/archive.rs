@@ -87,7 +87,7 @@ pub async fn list_entries(app: AppHandle, path: String) -> Result<Vec<FileInfo>>
                                     name: first.to_string(),
                                     is_dir: true,
                                     size: 0,
-                                    mtime: 0,
+                                    mtime: entry.mtime,
                                 });
                                 seen_dirs.insert(first.to_string());
                             }
@@ -100,7 +100,7 @@ pub async fn list_entries(app: AppHandle, path: String) -> Result<Vec<FileInfo>>
                                 name: first.to_string(),
                                 is_dir: false,
                                 size: entry.size,
-                                mtime: 0,
+                                mtime: entry.mtime,
                             });
                         }
                     }
@@ -129,6 +129,50 @@ pub async fn list_entries(app: AppHandle, path: String) -> Result<Vec<FileInfo>>
         let _ = super::media::start_prefetch(app_clone, result_clone).await;
     });
     Ok(result)
+}
+
+/// 複数パスをまとめて取得。IPC 往復を減らしてツリー展開時の負荷を軽減。
+#[tauri::command]
+pub async fn list_entries_batch(app: AppHandle, paths: Vec<String>) -> Result<Vec<Vec<FileInfo>>> {
+    let mut results = Vec::with_capacity(paths.len());
+    for path in paths {
+        match list_entries(app.clone(), path).await {
+            Ok(entries) => results.push(entries),
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(results)
+}
+
+/// temp_archives 内の古いディレクトリを削除（24時間以上経過したもの）
+pub fn cleanup_temp_archives(app: &AppHandle) {
+    if let Ok(app_dir) = app.path().app_data_dir() {
+        let temp_base = app_dir.join("temp_archives");
+        if !temp_base.exists() || !temp_base.is_dir() {
+            return;
+        }
+        let cutoff = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+            .saturating_sub(24 * 3600);
+        if let Ok(entries) = std::fs::read_dir(&temp_base) {
+            for entry in entries.flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    if let Ok(meta) = path.metadata() {
+                        if let Ok(modified) = meta.modified() {
+                            if let Ok(secs) = modified.duration_since(std::time::UNIX_EPOCH) {
+                                if secs.as_secs() < cutoff {
+                                    let _ = std::fs::remove_dir_all(&path);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 pub async fn background_full_extract(app: AppHandle, archive_path: String) -> Result<()> {

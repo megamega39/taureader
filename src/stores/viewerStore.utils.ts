@@ -37,13 +37,13 @@ export function isImagePath(path: string): boolean {
 export const ARCHIVE_EXTS = ['.zip', '.rar', '.cbz', '.cbr', '.7z', '.7zip', '.tar', '.gz', '.bz2', '.xz', '.iso', '.lzh', '.lha', '.lzma'];
 export const ARCHIVE_OPENED_REGEX = /\.(zip|rar|cbz|cbr|7z|7zip|tar|gz|bz2|xz|iso|lzh|lha|lzma)!/i;
 
-export function isArchivePath(path: AnyPath): boolean {
+export function isArchivePath(path: string): boolean {
   const norm = normalizePath(path);
   const lower = norm.toLowerCase();
   return ARCHIVE_EXTS.some((ext) => lower.endsWith(ext));
 }
 
-export function isArchiveOpened(path: AnyPath): boolean {
+export function isArchiveOpened(path: string): boolean {
   return ARCHIVE_OPENED_REGEX.test(path);
 }
 
@@ -51,14 +51,14 @@ export function isArchiveOpened(path: AnyPath): boolean {
  * Returns the archive root part of a virtual path (e.g., "a.zip!b/c" -> "a.zip")
  * Robust against exclamation marks in filenames using ARCHIVE_OPENED_REGEX.
  */
-export function resolveArchivePath(path: AnyPath): AnyPath | null {
+export function resolveArchivePath(path: string): AnyPath | null {
   const norm = normalizePath(path);
   const match = norm.match(ARCHIVE_OPENED_REGEX);
   if (match) {
     const endIdx = match.index! + match[0].length - 1; // index of the '!' after extension
     return toAnyPath(norm.slice(0, endIdx));
   }
-  return isArchivePath(path) ? path : null;
+  return isArchivePath(path) ? toAnyPath(path) : null;
 }
 
 /**
@@ -88,13 +88,13 @@ export function normalizePath(path: string | AnyPath | null | undefined): AnyPat
 /**
  * Ensures an archive path has the trailing '!' if it's meant to be opened.
  */
-export function ensureOpenedPath(path: AnyPath): AnyPath {
+export function ensureOpenedPath(path: string | AnyPath): AnyPath {
   const norm = normalizePath(path);
   if (isArchivePath(norm) && !ARCHIVE_OPENED_REGEX.test(path)) {
     return toAnyPath(norm + '!');
   }
   // If it's not a verified opened archive, return normalized path
-  return ARCHIVE_OPENED_REGEX.test(path) ? path : norm;
+  return ARCHIVE_OPENED_REGEX.test(String(path)) ? toAnyPath(String(path)) : norm;
 }
 
 export function isJunkFile(name: string): boolean {
@@ -120,7 +120,7 @@ export function splitArchivePath(path: AnyPath): { archivePath: AnyPath; innerPa
   return { archivePath: toAnyPath(norm), innerPath: '' };
 }
 
-export function getParentPath(p: AnyPath | null | undefined): AnyPath | null {
+export function getParentPath(p: AnyPath | string | null | undefined): AnyPath | null {
   const normalized = normalizePath(p);
   if (!normalized || normalized === 'pc' || normalized === 'network') return null;
 
@@ -166,15 +166,25 @@ export function getSortedEntries(entries: DirectoryEntry[]): DirectoryEntry[] {
   const { fileListSortBy, fileListSortOrder } = useLayoutStore.getState();
   const mul = fileListSortOrder === 'asc' ? 1 : -1;
   return [...entries].sort((a, b) => {
+    // Directories first for size/mtime sorts (match fileWorker behavior)
+    if (fileListSortBy !== 'name' && fileListSortBy !== 'type') {
+      if (a.isDirectory && !b.isDirectory) return -1;
+      if (!a.isDirectory && b.isDirectory) return 1;
+    }
+
     let cmp = 0;
     if (fileListSortBy === 'name') {
-      cmp = a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
+      cmp = a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
     } else if (fileListSortBy === 'size') {
       cmp = (a.size ?? 0) - (b.size ?? 0);
     } else if (fileListSortBy === 'mtime') {
       cmp = (a.mtime ?? 0) - (b.mtime ?? 0);
     } else {
       cmp = getFileTypeForSort(a).localeCompare(getFileTypeForSort(b));
+      // Secondary sort by name within same type (match fileWorker behavior)
+      if (cmp === 0) {
+        cmp = a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+      }
     }
     return cmp * mul;
   });

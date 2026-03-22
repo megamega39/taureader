@@ -1,9 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useBookshelfStore } from '../stores/bookshelfStore';
 import { normalizePath } from '../stores/viewerStore.utils';
 import { confirmDialog, FileSystemAPI, SystemAPI } from '../services/api';
-import { useExternalToolStore } from '../stores/externalToolStore';
 import { RenameOverlay } from './RenameOverlay';
 import { useTranslation } from '../i18n';
 
@@ -16,7 +15,6 @@ export interface FolderContextMenuProps {
   /** 削除・名前変更を非表示にする（ドライブ、PC、特殊フォルダ用） */
   hideDelete?: boolean;
   onRequestRename?: () => void;
-  onExpand: () => void | Promise<void>;
   onClose: () => void;
 }
 
@@ -28,11 +26,9 @@ export function FolderContextMenu({
   isVirtual,
   hideDelete = false,
   onRequestRename,
-  onExpand,
   onClose,
 }: FolderContextMenuProps) {
   const { t } = useTranslation();
-  const externalTools = useExternalToolStore((s) => s.tools);
   const [showRename, setShowRename] = useState(false);
   const [showCreateFolderOverlay, setShowCreateFolderOverlay] = useState(false);
 
@@ -164,11 +160,6 @@ export function FolderContextMenu({
     onClose();
   };
 
-  const handleExpand = () => {
-    onExpand();
-    onClose();
-  };
-
   if (isVirtual) return null;
 
   const menuItemProps = (handler: () => void) => ({
@@ -205,30 +196,27 @@ export function FolderContextMenu({
     bookshelfSubmenuTimer.current = setTimeout(() => setBookshelfSubmenuOpen(false), 200);
   };
 
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: x, top: y });
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    setPos({
+      left: Math.min(x, window.innerWidth - rect.width - 4),
+      top: Math.min(y, window.innerHeight - rect.height - 4),
+    });
+  }, [x, y]);
+
   const menu = (
     <div
+      ref={menuRef}
       className="folder-context-menu"
-      style={{ left: x, top: y }}
+      style={{ left: pos.left, top: pos.top }}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >
       <MenuItem label={t('contextMenu.openInExplorer')} onClick={handleOpenInExplorer} />
-      {externalTools.length > 0 && (
-        <>
-          <div className="folder-context-menu-sep" />
-          {externalTools.map((tool) => (
-            <MenuItem
-              key={tool.id}
-              label={t('contextMenu.openWith', { name: tool.name })}
-              onClick={async () => {
-                const result = await SystemAPI.openWithApp(path, tool.appPath);
-                if (!result.ok) alert(result.error);
-                onClose();
-              }}
-            />
-          ))}
-        </>
-      )}
       <div className="folder-context-menu-sep" />
       <div
         className="folder-context-menu-item-with-sub-wrapper"
@@ -272,11 +260,10 @@ export function FolderContextMenu({
       {parentPath && <MenuItem label={t('contextMenu.copyParentPath')} onClick={handleCopyParentPath} />}
       <div className="folder-context-menu-sep" />
       <MenuItem label={t('contextMenu.createFolder')} onClick={handleCreateFolder} />
-      <MenuItem label={t('contextMenu.rename')} onClick={handleRename} />
+      {!hideDelete && <MenuItem label={t('contextMenu.rename')} onClick={handleRename} />}
       {!hideDelete && (
         <MenuItem label={t('contextMenu.delete')} shortcut={t('contextMenu.deleteShortcut')} onClick={handleDelete} />
       )}
-      <MenuItem label={t('contextMenu.expand')} onClick={handleExpand} />
       {showRename && (
         <RenameOverlay
           initialValue={path.split(/[/\\]/).filter(Boolean).pop() || path}

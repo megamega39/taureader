@@ -47,9 +47,7 @@ export function useMediaLifecycle(
       if (src) {
         // Handle legacy release for old electron-style URLs
         if (src.startsWith('media://') || (src.includes('127.0.0.1') && src.includes('id='))) {
-          MediaAPI.releaseMediaUrl(src).catch(err => {
-            console.warn('[MediaLifecycle] Failed to release legacy media URL:', err);
-          });
+          MediaAPI.releaseMediaUrl(src);
         }
 
         // Handle object URLs

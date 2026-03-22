@@ -63,19 +63,14 @@ export function FileList() {
     }))
   );
 
-  const { setFileListSort, setColName, setColSize, setColType, setColMtime, setColumnOrder, viewMode, setHoveredItem } = useLayoutStore(
-    useShallow((s) => ({
-      setFileListSort: s.setFileListSort,
-      setColName: s.setFileListColName,
-      setColSize: s.setFileListColSize,
-      setColType: s.setFileListColType,
-      setColMtime: s.setFileListColMtime,
-      setColumnOrder: s.setFileListColumnOrder,
-      viewMode: s.fileListViewMode,
-      setFileListViewMode: s.setFileListViewMode,
-      setHoveredItem: s.setHoveredItem,
-    }))
-  );
+  const viewMode = useLayoutStore((s) => s.fileListViewMode);
+  const setFileListSort = useLayoutStore((s) => s.setFileListSort);
+  const setColName = useLayoutStore((s) => s.setFileListColName);
+  const setColSize = useLayoutStore((s) => s.setFileListColSize);
+  const setColType = useLayoutStore((s) => s.setFileListColType);
+  const setColMtime = useLayoutStore((s) => s.setFileListColMtime);
+  const setColumnOrder = useLayoutStore((s) => s.setFileListColumnOrder);
+  const setHoveredItem = useLayoutStore((s) => s.setHoveredItem);
 
   const parentRef = useRef<HTMLDivElement>(null);
 
@@ -273,7 +268,12 @@ export function FileList() {
       if (editingPath) return; // Disable shortcuts while editing
       if (e.key === 'F2') {
         const sel = sortedEntries.find((x) => x.path === selectedPath);
-        if (sel && !isVirtual && !isArchiveOpened(sel.path)) {
+        if (
+          sel &&
+          !isVirtual &&
+          !isArchiveOpened(sel.path) &&
+          !(sel.isDirectory && shouldHideDeleteForFolder(sel.path))
+        ) {
           e.preventDefault();
           startRename(sel.path);
         }
@@ -306,13 +306,6 @@ export function FileList() {
 
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
 
-  const handleFolderExpandFromMenu = useCallback(
-    (path: string) => {
-      loadDirectory(path);
-    },
-    [loadDirectory]
-  );
-
   const handleFileDeleted = useCallback(
     () => {
       if (currentPath) loadDirectory(currentPath);
@@ -336,7 +329,7 @@ export function FileList() {
 
   useEffect(() => {
     const refresh = (e?: Event) => {
-      let pathToLoad = currentPath;
+      let pathToLoad: string | null = currentPath != null ? String(currentPath) : null;
       if (e && e instanceof CustomEvent) {
         const d = (e as CustomEvent<{ path?: string; newPath?: string }>).detail;
         if (d?.newPath && currentPath) {
@@ -369,18 +362,17 @@ export function FileList() {
 
   return (
     <div className={styles.fileList} onKeyDown={handleKeyDown} tabIndex={0}>
-      <div className="file-list-filter-bar">
-        <label className="file-list-filter-label">Filter:</label>
+      <div className={styles.filterBar}>
         <input
           type="text"
-          className="file-list-filter-input"
+          className={styles.filterInput}
           value={fileListFilter}
           onChange={(e) => setFileListFilter(e.target.value)}
           placeholder={t('fileList.filter')}
           spellCheck={false}
         />
         {fileListFilter && (
-          <button className="file-list-filter-clear" onClick={() => setFileListFilter('')}>×</button>
+          <button className={styles.filterClear} onClick={() => setFileListFilter('')}>×</button>
         )}
       </div>
 
@@ -500,7 +492,6 @@ export function FileList() {
             parentPath={currentPath}
             isVirtual={isVirtual}
             hideDelete={shouldHideDeleteForFolder(contextMenu.entry.path)}
-            onExpand={() => handleFolderExpandFromMenu(contextMenu.entry.path)}
             onClose={closeContextMenu}
           />
         ) : (

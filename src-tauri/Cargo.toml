@@ -33,7 +33,7 @@ tauri-plugin-shell = "2"
 tauri-plugin-dialog = "2"
 tauri-plugin-process = "2"
 mime_guess = "2.0"
-image = "0.25"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "webp", "bmp", "rayon"] }
 md5 = "0.7"
 tauri-plugin-window-state = "2"
 rar = "0.4.0"
@@ -53,8 +53,4 @@ codegen-units = 1
 panic = "abort"
 strip = true
 opt-level = 3
-
-[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-tauri-plugin-window-state = "2"
-
 

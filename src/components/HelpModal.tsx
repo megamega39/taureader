@@ -17,10 +17,10 @@ export function HelpModal({ onClose }: Props) {
       <section className={styles.section}>
         <h3 className={styles.sectionTitle}>{t('help.basics.mouse')}</h3>
         <ul className={styles.list}>
-          <li><strong>{t('common.ok')}</strong>: {t('help.basics.click')}</li>
-          <li><strong>{t('common.doubleClick' as any)}</strong>: {t('help.basics.doubleClick')}</li>
-          <li><strong>{t('common.rightClick' as any)}</strong>: {t('help.basics.rightClick')}</li>
-          <li><strong>{t('common.mouseWheel' as any)}</strong>: {t('help.basics.wheel')}</li>
+          <li><strong>{t('help.basics.clickLabel')}</strong>: {t('help.basics.click')}</li>
+          <li><strong>{t('help.basics.doubleClickLabel')}</strong>: {t('help.basics.doubleClick')}</li>
+          <li><strong>{t('help.basics.rightClickLabel')}</strong>: {t('help.basics.rightClick')}</li>
+          <li><strong>{t('help.basics.wheelLabel')}</strong>: {t('help.basics.wheel')}</li>
         </ul>
       </section>
       <section className={styles.section}>
@@ -42,15 +42,16 @@ export function HelpModal({ onClose }: Props) {
 
   const renderShortcuts = () => (
     <div className={styles.helpContent}>
+      <p className={styles.shortcutNote}>{t('help.shortcuts.note')}</p>
       <div className={styles.shortcutGrid}>
-        <div className={styles.shortcutItem}><kbd>Left</kbd> / <kbd>Right</kbd><span>{t('help.shortcuts.prevNext')}</span></div>
         <div className={styles.shortcutItem}><kbd>Space</kbd> / <kbd>Backspace</kbd><span>{t('help.shortcuts.pagePrevNext')}</span></div>
+        <div className={styles.shortcutItem}><kbd>←</kbd> / <kbd>→</kbd><span>{t('help.shortcuts.prevNext')}</span></div>
         <div className={styles.shortcutItem}><kbd>Home</kbd> / <kbd>End</kbd><span>{t('help.shortcuts.firstLast')}</span></div>
-        <div className={styles.shortcutItem}><kbd>Alt</kbd>+<kbd>Up</kbd><span>{t('help.shortcuts.upDir')}</span></div>
+        <div className={styles.shortcutItem}><kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd><span>{t('help.shortcuts.history')}</span></div>
+        <div className={styles.shortcutItem}><kbd>Alt</kbd>+<kbd>↑</kbd><span>{t('help.shortcuts.upDir')}</span></div>
         <div className={styles.shortcutItem}><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd><span>{t('help.shortcuts.viewModes')}</span></div>
-        <div className={styles.shortcutItem}><kbd>F11</kbd><span>{t('help.shortcuts.fullscreen')}</span></div>
+        <div className={styles.shortcutItem}><kbd>F</kbd> / <kbd>F11</kbd><span>{t('help.shortcuts.fullscreen')}</span></div>
         <div className={styles.shortcutItem}><kbd>F2</kbd><span>{t('help.shortcuts.rename')}</span></div>
-        <div className={styles.shortcutItem}><kbd>Ctrl</kbd>+<kbd>F</kbd><span>{t('help.shortcuts.filter')}</span></div>
         <div className={styles.shortcutItem}><kbd>F1</kbd><span>{t('help.shortcuts.help')}</span></div>
       </div>
     </div>
@@ -67,8 +68,12 @@ export function HelpModal({ onClose }: Props) {
         <p>{t('help.features.archiveDesc')}</p>
       </section>
       <section className={styles.section}>
-        <h3 className={styles.sectionTitle}>{t('help.features.externalTitle')}</h3>
-        <p>{t('help.features.externalDesc')}</p>
+        <h3 className={styles.sectionTitle}>{t('help.features.bookshelfTitle')}</h3>
+        <p>{t('help.features.bookshelfDesc')}</p>
+      </section>
+      <section className={styles.section}>
+        <h3 className={styles.sectionTitle}>{t('help.features.hoverPreviewTitle')}</h3>
+        <p>{t('help.features.hoverPreviewDesc')}</p>
       </section>
     </div>
   );
