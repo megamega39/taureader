@@ -12,6 +12,7 @@ pub mod menu;
 pub mod protocol;
 mod thumbnails;
 pub mod types;
+pub mod path_utils;
 #[cfg(target_os = "windows")]
 pub mod win_shell;
 

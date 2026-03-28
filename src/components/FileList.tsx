@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback, memo, Fragment } from 'react';
+import { useHoverTimer } from '../hooks/useHoverTimer';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useAppStore } from '../stores/appStore';
 import { useNavigationStore } from '../stores/navigationStore';
@@ -617,26 +618,7 @@ const FileListItem = memo(({
   onHover: (path: string | null, pos?: { x: number; y: number }) => void;
 }) => {
   const { t } = useTranslation();
-  const hoverTimerRef = useRef<any>(null);
-
-  const handleMouseEnter = (ev: React.MouseEvent) => {
-    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
-    const { clientX, clientY } = ev;
-    hoverTimerRef.current = setTimeout(() => {
-      onHover(entry.path, { x: clientX, y: clientY });
-    }, 100);
-  };
-
-  const handleMouseLeave = () => {
-    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
-    onHover(null);
-  };
-
-  useEffect(() => {
-    return () => {
-      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
-    };
-  }, []);
+  const { handleMouseEnter: onMouseEnter, handleMouseLeave } = useHoverTimer(onHover);
   return (
     <div
       data-path={entry.path}
@@ -652,7 +634,7 @@ const FileListItem = memo(({
       onClick={(ev) => onSelect(entry, ev)}
       onDoubleClick={() => onDoubleClick(entry)}
       onContextMenu={(ev) => onContextMenu(ev, entry)}
-      onMouseEnter={handleMouseEnter}
+      onMouseEnter={(ev) => onMouseEnter(entry.path, ev)}
       onMouseLeave={handleMouseLeave}
       role="row"
     >

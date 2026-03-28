@@ -1,6 +1,7 @@
 use crate::archive_cache::ArchiveCache;
 use crate::extraction_queue::ExtractionQueue;
 use crate::error::Result;
+use crate::path_utils;
 use std::hash::{Hash, Hasher};
 use std::io::{Read, Seek, SeekFrom};
 use tauri::{AppHandle, Manager, Runtime};
@@ -167,10 +168,7 @@ async fn handle_archive_request<R: Runtime>(
     etag: &str,
     range: Option<&str>,
 ) -> Result<tauri::http::Response<Vec<u8>>> {
-    let inner_norm = inner_path
-        .replace('\\', "/")
-        .trim_start_matches('/')
-        .to_string();
+    let inner_norm = path_utils::normalize(inner_path);
     let file_len = crate::archive::get_entry_size(handle, archive_path, &inner_norm, cache)?;
     let (start, end, is_range) = parse_range(range, file_len, 10 * 1024 * 1024);
     let chunk_len = (end - start + 1) as usize;

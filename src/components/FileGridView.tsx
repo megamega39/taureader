@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
+import { useHoverTimer } from '../hooks/useHoverTimer';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { normalizePath } from '../stores/viewerStore.utils';
 import { FileIcon } from './FileIcon';
@@ -64,25 +65,12 @@ const GridItem = React.memo(({ entry, isSelected, onSelect, onDoubleClick, onCon
     };
   }, [entry.path, entry.isDirectory, thumbnailSize]);
 
-  const hoverTimerRef = useRef<any>(null);
+  const { handleMouseEnter: onMouseEnter, handleMouseLeave } = useHoverTimer(onHover);
 
-  const handleMouseEnter = (ev: React.MouseEvent) => {
-    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
-    const { clientX, clientY } = ev;
-    hoverTimerRef.current = setTimeout(() => {
-      onHover(entry.path, { x: clientX, y: clientY });
-    }, 100);
-  };
-
-  const handleMouseLeave = () => {
-    if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
-    onHover(null);
-  };
+  const handleMouseEnter = (ev: React.MouseEvent) => onMouseEnter(entry.path, ev);
 
   useEffect(() => {
-    return () => {
-      if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
-    };
+    return () => {};
   }, []);
 
   return (

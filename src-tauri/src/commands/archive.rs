@@ -1,4 +1,4 @@
-use crate::{archive, archive_cache, error::Result, protocol, types::FileInfo};
+use crate::{archive, archive_cache, error::Result, path_utils, protocol, types::FileInfo};
 use tauri::{AppHandle, Manager};
 
 /// Strip UI prefix (pc-, special-, favorite-, network-) only when result is an absolute path.
@@ -31,10 +31,7 @@ pub async fn list_entries(app: AppHandle, path: String) -> Result<Vec<FileInfo>>
 
     if let Some((archive_path_str, inner_part)) = protocol::get_archive_parts(&path_clean) {
         let archive_path_owned = archive_path_str.to_string();
-        let inner_owned = inner_part
-            .replace('\\', "/")
-            .trim_start_matches('/')
-            .to_string();
+        let inner_owned = path_utils::normalize(inner_part);
 
         // Offload synchronous archive I/O to blocking thread pool
         let app_clone = app.clone();

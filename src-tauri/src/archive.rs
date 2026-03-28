@@ -1,5 +1,6 @@
 use crate::archive_cache::ArchiveCache;
 use crate::error::{AppError, Result};
+use crate::path_utils;
 use lazy_static::lazy_static;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
@@ -195,8 +196,8 @@ impl<'a> ArchiveProvider for RarProvider<'a> {
     }
 
     fn extract_entry(&self, inner_path: &str, cache: &ArchiveCache) -> Result<Vec<u8>> {
-        let norm = inner_path.replace('\\', "/");
-        let norm = norm.trim_start_matches('/');
+        let norm = path_utils::normalize(inner_path);
+        let norm = norm.as_str();
 
         // 1. Check if already extracted (full extract cache or previous single extract)
         if let Some(cached_temp) = cache.get_extraction_path(self.path) {
@@ -465,9 +466,8 @@ pub fn get_entry_size<R: tauri::Runtime>(
     inner_path: &str,
     cache: &ArchiveCache,
 ) -> Result<u64> {
-    let norm = inner_path
-        .replace('\\', "/");
-    let norm = norm.trim_start_matches('/');
+    let norm = path_utils::normalize(inner_path);
+    let norm = norm.as_str();
     let entries = get_archive_entries(app, archive_path, cache)?;
     entries
         .iter()

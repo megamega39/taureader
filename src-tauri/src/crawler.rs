@@ -1,3 +1,4 @@
+use crate::path_utils;
 use rusqlite::Connection;
 use walkdir::WalkDir;
 
@@ -34,9 +35,9 @@ pub fn scan_directory(
                 })
                 .unwrap_or(0);
 
-            let normalized_path = path.to_string_lossy().replace('\\', "/");
+            let normalized_path = path_utils::to_forward_slash(&path.to_string_lossy()).into_owned();
             let parent = path.parent()
-                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                .map(|p| path_utils::to_forward_slash(&p.to_string_lossy()).into_owned())
                 .unwrap_or_default();
             stmt.execute(rusqlite::params![
                 &normalized_path,
