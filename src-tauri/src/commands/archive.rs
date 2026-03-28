@@ -42,14 +42,17 @@ pub async fn list_entries(app: AppHandle, path: String) -> Result<Vec<FileInfo>>
             let cache = app_clone.state::<std::sync::Arc<archive_cache::ArchiveCache>>();
             let entries = archive::get_archive_entries(&app_clone, &archive_path_owned, cache.as_ref())?;
 
-            // Pre-normalize entry names once to avoid repeated allocations in the loop
-            let normalized: Vec<String> = entries
+            // Normalize entry names lazily - only compute for entries that pass the prefix check
+            let normalized: Vec<std::borrow::Cow<str>> = entries
                 .iter()
                 .map(|e| {
-                    e.name
-                        .replace('\\', "/")
-                        .trim_start_matches('/')
-                        .to_string()
+                    if e.name.contains('\\') || e.name.starts_with('/') {
+                        std::borrow::Cow::Owned(
+                            e.name.replace('\\', "/").trim_start_matches('/').to_string()
+                        )
+                    } else {
+                        std::borrow::Cow::Borrowed(e.name.as_str())
+                    }
                 })
                 .collect();
 
@@ -162,6 +165,33 @@ pub async fn list_entries_batch(app: AppHandle, paths: Vec<String>) -> Result<Ve
         }
     }
     Ok(results)
+}
+
+/// 書庫エントリを事前抽出して data_cache に格納。ページ送りの先読み用。
+#[tauri::command]
+pub async fn prefetch_archive_entries(app: AppHandle, paths: Vec<String>) -> Result<()> {
+    let cache = app.state::<std::sync::Arc<archive_cache::ArchiveCache>>();
+    let queue = app.state::<std::sync::Arc<crate::extraction_queue::ExtractionQueue>>();
+
+    for path in paths {
+        if let Some((archive_path, inner_path)) = protocol::get_archive_parts(&path) {
+            if !protocol::is_image_ext(inner_path) {
+                continue;
+            }
+            let key = format!("{}!{}", archive_path, inner_path);
+            if cache.get_cached_data(&key).is_some() {
+                continue;
+            }
+            let cache_arc = std::sync::Arc::clone(&cache);
+            let queue_arc = std::sync::Arc::clone(&queue);
+            let archive_owned = archive_path.to_string();
+            let inner_owned = inner_path.to_string();
+            tokio::spawn(async move {
+                let _ = queue_arc.get_or_extract(&archive_owned, &inner_owned, cache_arc).await;
+            });
+        }
+    }
+    Ok(())
 }
 
 /// temp_archives 内の古いディレクトリを削除（24時間以上経過したもの）

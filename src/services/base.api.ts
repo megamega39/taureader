@@ -24,13 +24,11 @@ export async function callTauri<T>(cmd: string, args?: any): Promise<Result<T>> 
 
 export const PROTOCOL_ORIGIN = 'http://tra.localhost';
 
-export function constructMediaUrl(vpath: string, isThumb = false, maxSize?: { w: number; h: number }): string {
+export function constructMediaUrl(vpath: string, isThumb = false): string {
   const normalized = vpath.replace(/\\/g, '/');
-  // Encode each segment to handle special characters (!, #, etc.) while preserving the path structure.
   const encoded = normalized.split('/').map(segment => encodeURIComponent(segment).replace(/!/g, '%21')).join('/');
 
   const baseUrl = `${PROTOCOL_ORIGIN}/${encoded}`;
   if (isThumb) return `${baseUrl}?type=thumb`;
-  if (maxSize) return `${baseUrl}?maxw=${maxSize.w}&maxh=${maxSize.h}`;
   return baseUrl;
 }

@@ -1,12 +1,13 @@
 import { DirectoryEntry } from '../types';
 import { MediaLoader } from '../stores/mediaLoader';
 import { useMediaCacheStore } from '../stores/mediaCacheStore';
+import { MediaAPI } from './api';
 
-/** 高優先度: 直近 2〜3 ページ分。即座にプリロード */
-const HIGH_PRIORITY_PAGES = 3;
+/** 高優先度: 直近5ページ分。即座にプリロード+デコード */
+const HIGH_PRIORITY_PAGES = 5;
 /** 低優先度: それ以降の lookahead 範囲 */
-const LOOKAHEAD_MULTIPLIER = 3;
-const LOOKBEHIND_MULTIPLIER = 1;
+const LOOKAHEAD_MULTIPLIER = 5;
+const LOOKBEHIND_MULTIPLIER = 2;
 
 export class PrefetchService {
   private static pendingTimers: ReturnType<typeof setTimeout>[] = [];
@@ -66,31 +67,53 @@ export class PrefetchService {
 
     const cacheState = useMediaCacheStore.getState();
 
+    const loadBatch = (batch: DirectoryEntry[]) => {
+      if (checkCancelled()) return;
+      MediaLoader.preloadBatch(
+        batch,
+        (p, url) => {
+          if (!cacheState.getMediaUrl(p)) {
+            cacheState.setMediaUrl(p, url);
+          }
+        },
+        (p, url) => cacheState.ensureImageDimension(p, url),
+        checkCancelled
+      );
+    };
+
     const scheduleBatch = (entries: DirectoryEntry[], delayMs: number) => {
       if (entries.length === 0) return;
       for (let i = 0; i < entries.length; i += 5) {
         const batch = entries.slice(i, i + 5);
         const wait = delayMs + i * 80;
+        const timerId = setTimeout(() => loadBatch(batch), wait);
+        PrefetchService.pendingTimers.push(timerId);
+      }
+    };
+
+    const scheduleBatchIdle = (entries: DirectoryEntry[], delayMs: number) => {
+      if (entries.length === 0) return;
+      for (let i = 0; i < entries.length; i += 5) {
+        const batch = entries.slice(i, i + 5);
+        const wait = delayMs + i * 80;
         const timerId = setTimeout(() => {
-          if (checkCancelled()) return;
-          MediaLoader.preloadBatch(
-            batch,
-            (p, url) => {
-              if (!cacheState.getMediaUrl(p)) {
-                cacheState.setMediaUrl(p, url);
-              }
-            },
-            (p, url) => cacheState.ensureImageDimension(p, url),
-            checkCancelled
-          );
+          if (typeof requestIdleCallback === 'function') {
+            requestIdleCallback(() => loadBatch(batch), { timeout: 2000 });
+          } else {
+            loadBatch(batch);
+          }
         }, wait);
         PrefetchService.pendingTimers.push(timerId);
       }
     };
 
-    // 高優先: 50ms 後から即時開始
-    scheduleBatch(highPriority, 50);
-    // 低優先: 高優先の後に余裕を持って開始
-    scheduleBatch(lowPriority, 50 + highPriority.length * 50);
+    // 書庫エントリの事前抽出（data_cache に格納してプロトコルハンドラを高速化）
+    const allPrefetch = [...highPriority, ...lowPriority];
+    MediaAPI.prefetchArchiveEntries(allPrefetch.map(e => e.path));
+
+    // 高優先: 即時開始（0ms遅延）
+    scheduleBatch(highPriority, 0);
+    // 低優先: 高優先完了後に開始
+    scheduleBatchIdle(lowPriority, highPriority.length * 40);
   }
 }

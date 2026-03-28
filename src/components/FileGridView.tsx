@@ -25,11 +25,12 @@ interface GridItemProps {
   onContextMenu: (e: React.MouseEvent, entry: DirectoryEntry) => void;
   onHover: (path: string | null, pos?: { x: number; y: number }) => void;
   thumbnailSize: number;
-  /** スクロール中は true。この間はサムネイル取得を遅延。 */
-  isScrolling?: boolean;
 }
 
-const GridItem = React.memo(({ entry, isSelected, onSelect, onDoubleClick, onContextMenu, onHover, thumbnailSize, isScrolling }: GridItemProps) => {
+// Module-level scroll state to avoid prop drilling and re-renders
+const scrollingRef = { current: false };
+
+const GridItem = React.memo(({ entry, isSelected, onSelect, onDoubleClick, onContextMenu, onHover, thumbnailSize }: GridItemProps) => {
   const [thumbUrl, setThumbUrl] = useState<string | null>(null);
 
   useEffect(() => {
@@ -42,7 +43,7 @@ const GridItem = React.memo(({ entry, isSelected, onSelect, onDoubleClick, onCon
       const isSupportable = entry.isDirectory || (ext && supportThumbs.includes(ext));
 
       if (isSupportable) {
-        const delay = isScrolling ? 300 : 50;
+        const delay = scrollingRef.current ? 300 : 50;
         timer = setTimeout(async () => {
           try {
             const res = await FileSystemAPI.getThumbnail(entry.path, thumbnailSize, thumbnailSize);
@@ -61,7 +62,7 @@ const GridItem = React.memo(({ entry, isSelected, onSelect, onDoubleClick, onCon
       active = false;
       if (timer) clearTimeout(timer);
     };
-  }, [entry.path, entry.isDirectory, thumbnailSize, isScrolling]);
+  }, [entry.path, entry.isDirectory, thumbnailSize]);
 
   const hoverTimerRef = useRef<any>(null);
 
@@ -125,15 +126,14 @@ export function FileGridView({
   const gridThumbnailSize = useSettingsStore((s) => s.gridThumbnailSize);
   const parentRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(0);
-  const [isScrolling, setIsScrolling] = useState(false);
   const scrollIdleRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const handleScroll = useCallback(() => {
-    setIsScrolling(true);
+    scrollingRef.current = true;
     if (scrollIdleRef.current) clearTimeout(scrollIdleRef.current);
     scrollIdleRef.current = setTimeout(() => {
       scrollIdleRef.current = null;
-      setIsScrolling(false);
+      scrollingRef.current = false;
     }, SCROLL_IDLE_MS);
   }, []);
 
@@ -252,7 +252,6 @@ export function FileGridView({
                     onContextMenu={onContextMenu}
                     onHover={onHover}
                     thumbnailSize={gridThumbnailSize}
-                    isScrolling={isScrolling}
                   />
                 );
               })}

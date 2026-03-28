@@ -5,11 +5,19 @@ use serde::{Deserialize, Serialize};
 use std::io::Read;
 use std::os::windows::process::CommandExt;
 use std::path::Path;
-use std::sync::Mutex;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use tauri::Manager;
 
 lazy_static! {
-    static ref RAR_LOCK: Mutex<()> = Mutex::new(());
+    static ref RAR_LOCKS: Mutex<HashMap<String, Arc<Mutex<()>>>> = Mutex::new(HashMap::new());
+}
+
+fn get_rar_lock(path: &str) -> Arc<Mutex<()>> {
+    let mut locks = RAR_LOCKS.lock().unwrap();
+    locks.entry(path.to_string())
+        .or_insert_with(|| Arc::new(Mutex::new(())))
+        .clone()
 }
 
 #[derive(Serialize, Deserialize, Clone)]
@@ -211,7 +219,8 @@ impl<'a> ArchiveProvider for RarProvider<'a> {
         }
 
         // 3. Fallback: full extract (in case single extract failed)
-        let _lock = RAR_LOCK.lock().unwrap();
+        let rar_lock = get_rar_lock(self.path);
+        let _lock = rar_lock.lock().unwrap();
         extract_via_7z(self.path, &temp_dir)?;
         cache.set_extraction_path(self.path.to_string(), temp_dir.clone());
         let p = temp_dir.join(norm);

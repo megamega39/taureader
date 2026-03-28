@@ -128,75 +128,6 @@ pub fn is_audio_ext(path: &str) -> bool {
         || ext.eq_ignore_ascii_case("aac")
 }
 
-/// Resize image data to fit within max_w × max_h, encoding as JPEG quality 90.
-/// Returns original data if image is already small enough or on any error.
-fn maybe_resize_image(data: Vec<u8>, max_w: u32, max_h: u32) -> (Vec<u8>, &'static str) {
-    // Skip resize for small files — decoding overhead not worth it
-    if data.len() < 1_000_000 {
-        return (data, "");
-    }
-    let img = match image::load_from_memory(&data) {
-        Ok(img) => img,
-        Err(_) => return (data, ""),
-    };
-    if img.width() <= max_w && img.height() <= max_h {
-        return (data, "");
-    }
-
-    use fast_image_resize as fr;
-    use std::num::NonZeroU32;
-
-    let scale = f64::min(max_w as f64 / img.width() as f64, max_h as f64 / img.height() as f64);
-    let new_w = std::cmp::max(1, (img.width() as f64 * scale) as u32);
-    let new_h = std::cmp::max(1, (img.height() as f64 * scale) as u32);
-
-    let src_w = match NonZeroU32::new(img.width()) { Some(v) => v, None => return (data, "") };
-    let src_h = match NonZeroU32::new(img.height()) { Some(v) => v, None => return (data, "") };
-    let dst_w = match NonZeroU32::new(new_w) { Some(v) => v, None => return (data, "") };
-    let dst_h = match NonZeroU32::new(new_h) { Some(v) => v, None => return (data, "") };
-
-    let src_image = match fr::Image::from_vec_u8(src_w, src_h, img.to_rgba8().into_raw(), fr::PixelType::U8x4) {
-        Ok(img) => img,
-        Err(_) => return (data, ""),
-    };
-
-    let mut dst_image = fr::Image::new(dst_w, dst_h, fr::PixelType::U8x4);
-    // Use Bilinear for speed (faster than Lanczos3, good enough for display)
-    let mut resizer = fr::Resizer::new(fr::ResizeAlg::Convolution(fr::FilterType::Bilinear));
-    if resizer.resize(&src_image.view(), &mut dst_image.view_mut()).is_err() {
-        return (data, "");
-    }
-
-    let rgba = match image::RgbaImage::from_raw(new_w, new_h, dst_image.into_vec()) {
-        Some(img) => img,
-        None => return (data, ""),
-    };
-
-    let mut buf = std::io::Cursor::new(Vec::new());
-    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 90);
-    if image::DynamicImage::ImageRgba8(rgba).write_with_encoder(encoder).is_err() {
-        return (data, "");
-    }
-    (buf.into_inner(), "image/jpeg")
-}
-
-/// Parse maxw/maxh from query string
-fn parse_resize_params(query: &str) -> Option<(u32, u32)> {
-    let mut max_w = None;
-    let mut max_h = None;
-    for pair in query.split('&') {
-        if let Some(val) = pair.strip_prefix("maxw=") {
-            max_w = val.parse().ok();
-        } else if let Some(val) = pair.strip_prefix("maxh=") {
-            max_h = val.parse().ok();
-        }
-    }
-    match (max_w, max_h) {
-        (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
-        _ => None,
-    }
-}
-
 pub fn is_supported_content(path: &str) -> bool {
     is_image_ext(path) || is_archive_ext(path) || is_video_ext(path) || is_audio_ext(path)
 }
@@ -235,7 +166,6 @@ async fn handle_archive_request<R: Runtime>(
     cache: &ArchiveCache,
     etag: &str,
     range: Option<&str>,
-    resize: Option<(u32, u32)>,
 ) -> Result<tauri::http::Response<Vec<u8>>> {
     let inner_norm = inner_path
         .replace('\\', "/")
@@ -283,24 +213,9 @@ async fn handle_archive_request<R: Runtime>(
         }
     }
 
-    let mut mime = mime_guess::from_path(&inner_norm)
+    let mime = mime_guess::from_path(&inner_norm)
         .first_or_octet_stream()
         .to_string();
-
-    // Apply resize for display optimization (only for full-file image requests)
-    if !is_range {
-        if let Some((max_w, max_h)) = resize {
-            if is_image_ext(&inner_norm) {
-                let (resized, new_mime) = tokio::task::spawn_blocking(move || {
-                    maybe_resize_image(data, max_w, max_h)
-                }).await.unwrap_or_else(|_| (Vec::new(), ""));
-                data = resized;
-                if !new_mime.is_empty() {
-                    mime = new_mime.to_string();
-                }
-            }
-        }
-    }
 
     let status = if is_range { 206 } else { 200 };
     // Archives are immutable — cache aggressively
@@ -316,7 +231,6 @@ async fn handle_archive_request<R: Runtime>(
 fn handle_local_file_request(
     path: &str,
     range: Option<&str>,
-    resize: Option<(u32, u32)>,
 ) -> Result<tauri::http::Response<Vec<u8>>> {
     let mut file = std::fs::File::open(path)?;
     let meta = file.metadata()?;
@@ -327,11 +241,11 @@ fn handle_local_file_request(
     file.seek(SeekFrom::Start(start))?;
     file.read_exact(&mut buf)?;
 
-    let mut mime = mime_guess::from_path(path)
+    let mime = mime_guess::from_path(path)
         .first_or_octet_stream()
         .to_string();
 
-    // Resize is handled by the caller (handle_request) via spawn_blocking
+    // Content served as-is; browser handles decoding via GPU
     let status = if is_range { 206 } else { 200 };
     let mut resp = tauri::http::Response::builder()
         .status(status)
@@ -369,7 +283,6 @@ pub async fn handle_request<R: Runtime>(
 
     let query = request.uri().query().unwrap_or("");
     let is_thumb = query.contains("type=thumb");
-    let resize_params = parse_resize_params(query);
     let range = request.headers().get("Range").and_then(|h| h.to_str().ok());
     let if_none_match = request
         .headers()
@@ -379,44 +292,25 @@ pub async fn handle_request<R: Runtime>(
     let archive_parts = get_archive_parts(&path_str);
 
     let mut etag = String::new();
+    let gen_etag = |hash: u64, mtime: u64, len: u64| -> String {
+        if is_thumb {
+            format!("W/\"{:x}-{:x}-{:x}-t\"", hash, mtime, len)
+        } else {
+            format!("W/\"{:x}-{:x}-{:x}-f\"", hash, mtime, len)
+        }
+    };
     if let Some((archive, inner)) = archive_parts {
         if let Ok(meta) = std::fs::metadata(archive) {
-            let mtime = meta
-                .modified()
-                .ok()
+            let mtime = meta.modified().ok()
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
-            let resize_tag = match resize_params {
-                Some((w, h)) => format!("r{}x{}", w, h),
-                None => "f".to_string(),
-            };
-            etag = format!(
-                "W/\"{:x}-{:x}-{:x}-{}\"",
-                fast_hash(inner),
-                mtime,
-                meta.len(),
-                if is_thumb { "t".to_string() } else { resize_tag.clone() }
-            );
+                .map(|d| d.as_secs()).unwrap_or(0);
+            etag = gen_etag(fast_hash(inner), mtime, meta.len());
         }
     } else if let Ok(meta) = std::fs::metadata(&path_str) {
-        let mtime = meta
-            .modified()
-            .ok()
+        let mtime = meta.modified().ok()
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        let resize_tag = match resize_params {
-            Some((w, h)) => format!("r{}x{}", w, h),
-            None => "f".to_string(),
-        };
-        etag = format!(
-            "W/\"{:x}-{:x}-{:x}-{}\"",
-            fast_hash(&path_str),
-            mtime,
-            meta.len(),
-            if is_thumb { "t".to_string() } else { resize_tag }
-        );
+            .map(|d| d.as_secs()).unwrap_or(0);
+        etag = gen_etag(fast_hash(&path_str), mtime, meta.len());
     }
 
     if !etag.is_empty() && if_none_match == Some(&etag) {
@@ -427,27 +321,9 @@ pub async fn handle_request<R: Runtime>(
     let result = if is_thumb {
         handle_thumbnail_request(handle, &path_str, cache.as_ref(), &etag).await
     } else if let Some((archive, inner)) = archive_parts {
-        handle_archive_request(handle, archive, inner, cache.as_ref(), &etag, range, resize_params).await
+        handle_archive_request(handle, archive, inner, cache.as_ref(), &etag, range).await
     } else {
-        let mut res = handle_local_file_request(&path_str, range, resize_params);
-        // Apply resize via spawn_blocking for local files (non-range image requests)
-        if let Ok(ref mut resp) = res {
-            if !range.is_some() {
-                if let Some((max_w, max_h)) = resize_params {
-                    if is_image_ext(&path_str) {
-                        let body = std::mem::take(resp.body_mut());
-                        let (resized, new_mime) = tokio::task::spawn_blocking(move || {
-                            maybe_resize_image(body, max_w, max_h)
-                        }).await.unwrap_or_else(|_| (Vec::new(), ""));
-                        *resp.body_mut() = resized;
-                        if !new_mime.is_empty() {
-                            resp.headers_mut().insert("Content-Type", new_mime.parse().unwrap());
-                        }
-                    }
-                }
-            }
-        }
-        res
+        handle_local_file_request(&path_str, range)
     };
 
     match result {

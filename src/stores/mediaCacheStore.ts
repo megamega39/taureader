@@ -3,7 +3,8 @@ import { create } from 'zustand';
 interface MediaCacheState {
   imageDimensions: Record<string, { w: number; h: number }>;
   mediaUrlCache: Record<string, string>;
-  
+  cacheSize: number;
+
   setImageDimensions: (path: string, dims: { w: number; h: number }) => void;
   setMediaUrl: (path: string, url: string) => void;
   getMediaUrl: (path: string) => string | undefined;
@@ -16,6 +17,7 @@ interface MediaCacheState {
 export const useMediaCacheStore = create<MediaCacheState>((set, get) => ({
   imageDimensions: {},
   mediaUrlCache: {},
+  cacheSize: 0,
 
   setImageDimensions: (path: string, dims: { w: number; h: number }) => {
     const current = get().imageDimensions[path];
@@ -25,7 +27,11 @@ export const useMediaCacheStore = create<MediaCacheState>((set, get) => ({
 
   setMediaUrl: (path: string, url: string) => {
     if (get().mediaUrlCache[path] === url) return;
-    set((s) => ({ mediaUrlCache: { ...s.mediaUrlCache, [path]: url } }));
+    const isNew = !(path in get().mediaUrlCache);
+    set((s) => ({
+      mediaUrlCache: { ...s.mediaUrlCache, [path]: url },
+      cacheSize: isNew ? s.cacheSize + 1 : s.cacheSize,
+    }));
   },
 
   getMediaUrl: (path: string) => get().mediaUrlCache[path],
@@ -42,9 +48,8 @@ export const useMediaCacheStore = create<MediaCacheState>((set, get) => ({
   },
 
   pruneCache: (activePaths: Set<string>) => {
-    const { imageDimensions, mediaUrlCache } = get();
-    // Only prune if cache grows large
-    if (Object.keys(mediaUrlCache).length < 200) return;
+    const { imageDimensions, mediaUrlCache, cacheSize } = get();
+    if (cacheSize < 200) return;
 
     const nextDim = { ...imageDimensions };
     const nextCache = { ...mediaUrlCache };
@@ -57,8 +62,8 @@ export const useMediaCacheStore = create<MediaCacheState>((set, get) => ({
       if (!activePaths.has(p)) { delete nextCache[p]; changed = true; }
     });
 
-    if (changed) set({ imageDimensions: nextDim, mediaUrlCache: nextCache });
+    if (changed) set({ imageDimensions: nextDim, mediaUrlCache: nextCache, cacheSize: Object.keys(nextCache).length });
   },
 
-  clear: () => set({ imageDimensions: {}, mediaUrlCache: {} }),
+  clear: () => set({ imageDimensions: {}, mediaUrlCache: {}, cacheSize: 0 }),
 }));

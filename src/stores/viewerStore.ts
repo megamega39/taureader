@@ -166,15 +166,24 @@ export async function saveViewerToStorage(): Promise<void> {
  * Store subscriptions - coordinating side-effects between stores.
  * All subscriptions are grouped here for maintainability.
  */
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+function debouncedSave() {
+  if (saveTimer) clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    saveViewerToStorage();
+  }, 500);
+}
+
 function initStoreSubscriptions() {
   // Favorites change -> Save
   useFavoriteStore.subscribe((state, prevState) => {
-    if (state.favorites !== prevState.favorites) saveViewerToStorage();
+    if (state.favorites !== prevState.favorites) debouncedSave();
   });
 
   // Bookshelf change -> Save
   useBookshelfStore.subscribe((state, prevState) => {
-    if (state.nodes !== prevState.nodes || state.expandedIds !== prevState.expandedIds) saveViewerToStorage();
+    if (state.nodes !== prevState.nodes || state.expandedIds !== prevState.expandedIds) debouncedSave();
   });
 
   // Navigation changed -> Watcher & Save
@@ -185,7 +194,7 @@ function initStoreSubscriptions() {
       if (!strPath.includes('!') && norm !== 'pc' && norm !== 'network') {
         FileSystemAPI.watchDirectory(strPath);
       }
-      saveViewerToStorage();
+      debouncedSave();
     }
   });
 

@@ -15,6 +15,7 @@ pub fn init_db<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<Connection
     // Enable WAL mode for better concurrency
     let _ = conn.query_row("PRAGMA journal_mode = WAL", [], |_| Ok(()));
     let _ = conn.query_row("PRAGMA synchronous = NORMAL", [], |_| Ok(()));
+    let _ = conn.query_row("PRAGMA busy_timeout = 5000", [], |_| Ok(()));
 
     conn.execute(
         "CREATE TABLE IF NOT EXISTS file_index (
@@ -30,9 +31,13 @@ pub fn init_db<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<Connection
         [],
     )?;
 
-    // Add index for fast navigation
+    // Add indexes for fast navigation
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_file_index_parent_path ON file_index (parent_path)",
+        [],
+    )?;
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_file_index_parent_dir ON file_index (parent_path, is_dir)",
         [],
     )?;
 
@@ -137,13 +142,17 @@ pub fn set_cached_archive_entries(
         rusqlite::params![path, entries_json, mtime, now],
     )?;
 
-    // Prune to 2000 entries (LRU)
-    let _ = conn.execute(
-        "DELETE FROM archive_meta WHERE path NOT IN (
-            SELECT path FROM archive_meta ORDER BY last_accessed DESC LIMIT 2000
-        )",
-        [],
-    );
+    // Prune to 2000 entries (LRU) - only when exceeding threshold
+    let count: i64 = conn.query_row("SELECT COUNT(*) FROM archive_meta", [], |r| r.get(0))
+        .unwrap_or(0);
+    if count > 2100 {
+        let _ = conn.execute(
+            "DELETE FROM archive_meta WHERE path NOT IN (
+                SELECT path FROM archive_meta ORDER BY last_accessed DESC LIMIT 2000
+            )",
+            [],
+        );
+    }
 
     Ok(())
 }

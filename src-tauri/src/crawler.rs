@@ -34,12 +34,14 @@ pub fn scan_directory(
                 })
                 .unwrap_or(0);
 
+            let normalized_path = path.to_string_lossy().replace('\\', "/");
+            let parent = path.parent()
+                .map(|p| p.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_default();
             stmt.execute(rusqlite::params![
-                path.to_string_lossy().replace('\\', "/"),
+                &normalized_path,
                 name,
-                path.parent()
-                    .map(|p| p.to_string_lossy().replace('\\', "/"))
-                    .unwrap_or_default(),
+                &parent,
                 is_dir,
                 size,
                 mtime as i64,

@@ -62,6 +62,7 @@ pub fn run() {
             commands::get_network_resources,
             commands::list_entries,
             commands::list_entries_batch,
+            commands::prefetch_archive_entries,
             commands::rename_file,
             commands::create_dir,
             commands::delete_file,

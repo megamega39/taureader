@@ -15,6 +15,7 @@ import { PrefetchService } from '../services/PrefetchService';
 export interface MediaState {
   imageEntries: DirectoryEntry[];
   selectedPath: AnyPath | null;
+  selectedIndex: number; // Cached index into imageEntries for O(1) lookup
   selectedPaths: AnyPath[];
   selectedPathsSet: Set<string>; // For O(1) lookups in render loop
   mediaBlobUrl: string | null;
@@ -47,6 +48,7 @@ export interface MediaState {
 export const useMediaStore = create<MediaState>((set, get) => ({
   imageEntries: [],
   selectedPath: null,
+  selectedIndex: -1,
   selectedPaths: [],
   selectedPathsSet: new Set<string>(),
   mediaBlobUrl: null,
@@ -68,6 +70,7 @@ export const useMediaStore = create<MediaState>((set, get) => ({
     set({
       imageEntries: sorted,
       selectedPath: firstPath,
+      selectedIndex: sorted.length > 0 ? 0 : -1,
       selectedPaths: vPaths,
       selectedPathsSet: new Set(vPaths.map(p => normalizePath(p))),
     });
@@ -79,16 +82,19 @@ export const useMediaStore = create<MediaState>((set, get) => ({
 
   setSelectedPath: (pathInput: string | null) => {
     const path = pathInput ? normalizePath(pathInput) : null;
+    const entries = get().imageEntries;
     const visible = calcVisibleEntries(
-      get().imageEntries,
+      entries,
       path,
       useMediaCacheStore.getState().imageDimensions,
       useSettingsStore.getState()
     );
     const vPaths = visible.map(e => e.path) as AnyPath[];
+    const idx = path ? entries.findIndex((e: DirectoryEntry) => normalizePath(e.path) === path) : -1;
 
     set({
       selectedPath: path as AnyPath,
+      selectedIndex: idx,
       selectedPaths: vPaths,
       selectedPathsSet: new Set(vPaths.map(p => normalizePath(p)))
     });
@@ -161,12 +167,11 @@ export const useMediaStore = create<MediaState>((set, get) => ({
   },
 
   move: (delta: number) => {
-    const { imageEntries: sorted, selectedPath } = get();
+    const { imageEntries: sorted, selectedIndex } = get();
     const { wrapNavigation } = useSettingsStore.getState();
     const len = sorted.length;
     if (len === 0) return;
-    const idx = sorted.findIndex((e: DirectoryEntry) => normalizePath(e.path) === normalizePath(selectedPath ?? ''));
-    const cur = idx < 0 ? 0 : idx;
+    const cur = selectedIndex >= 0 && selectedIndex < len ? selectedIndex : 0;
 
     if (!wrapNavigation) {
       if (delta > 0 && cur === len - 1) {
@@ -183,9 +188,8 @@ export const useMediaStore = create<MediaState>((set, get) => ({
     if (wrapNavigation) newIdx = ((cur + delta) % len + len) % len;
     else newIdx = Math.max(0, Math.min(len - 1, cur + delta));
 
-    if (newIdx < 0 || newIdx >= len) return;
+    if (newIdx < 0 || newIdx >= len || newIdx === cur) return;
     const entry = sorted[newIdx];
-    if (normalizePath(entry.path) === normalizePath(selectedPath ?? '')) return;
     get().setSelectedPath(entry.path);
     get().loadMedia(entry.path);
   },
@@ -203,35 +207,35 @@ export const useMediaStore = create<MediaState>((set, get) => ({
     if (sorted.length > 0) { get().setSelectedPath(sorted[sorted.length - 1].path); get().loadMedia(sorted[sorted.length - 1].path); }
   },
 
-  selectedEntry: () => get().imageEntries.find((e: DirectoryEntry) => normalizePath(e.path) === normalizePath(get().selectedPath ?? '')) ?? null,
+  selectedEntry: () => {
+    const { imageEntries, selectedIndex } = get();
+    return selectedIndex >= 0 && selectedIndex < imageEntries.length ? imageEntries[selectedIndex] : null;
+  },
 
   prevEntry: () => {
-    const { imageEntries: sorted } = get();
+    const { imageEntries: sorted, selectedIndex } = get();
     const { wrapNavigation } = useSettingsStore.getState();
     if (sorted.length === 0) return null;
-    const idx = sorted.findIndex((e: DirectoryEntry) => normalizePath(e.path) === normalizePath(get().selectedPath ?? ''));
-    const cur = idx < 0 ? 0 : idx;
+    const cur = selectedIndex >= 0 && selectedIndex < sorted.length ? selectedIndex : 0;
     const len = sorted.length;
-    let newIdx = wrapNavigation ? (cur - 1 + len) % len : Math.max(0, cur - 1);
+    const newIdx = wrapNavigation ? (cur - 1 + len) % len : Math.max(0, cur - 1);
     return newIdx === cur ? null : sorted[newIdx];
   },
 
   nextEntry: () => {
-    const { imageEntries: sorted } = get();
+    const { imageEntries: sorted, selectedIndex } = get();
     const { wrapNavigation } = useSettingsStore.getState();
     if (sorted.length === 0) return null;
-    const idx = sorted.findIndex((e: DirectoryEntry) => normalizePath(e.path) === normalizePath(get().selectedPath ?? ''));
-    const cur = idx < 0 ? 0 : idx;
+    const cur = selectedIndex >= 0 && selectedIndex < sorted.length ? selectedIndex : 0;
     const len = sorted.length;
     const step = get().getVisibleEntries().length;
-    let newIdx = wrapNavigation ? (cur + step) % len : Math.min(len - 1, cur + step);
+    const newIdx = wrapNavigation ? (cur + step) % len : Math.min(len - 1, cur + step);
     return newIdx === cur ? null : sorted[newIdx];
   },
 
   getSelectedPosition: () => {
-    const { imageEntries: sorted } = get();
-    const idx = sorted.findIndex((e: DirectoryEntry) => normalizePath(e.path) === normalizePath(get().selectedPath ?? ''));
-    return { pos: idx >= 0 ? idx + 1 : 0, total: sorted.length };
+    const { selectedIndex, imageEntries } = get();
+    return { pos: selectedIndex >= 0 ? selectedIndex + 1 : 0, total: imageEntries.length };
   },
 
   getPagesPerView: () => get().getVisibleEntries().length || 1,
@@ -307,30 +311,34 @@ async function loadVideoOrAudio(
 }
 
 async function loadImages(
-  path: string,
+  _path: string,
   cacheStore: ReturnType<typeof useMediaCacheStore.getState>,
   isCurrent: () => boolean,
   appStore: ReturnType<typeof useAppStore.getState>,
 ) {
   const store = useMediaStore.getState();
-  // Use already-calculated selectedPaths from setSelectedPath() to avoid redundant calcVisibleEntries()
   const visiblePaths = store.selectedPaths as string[];
 
-  // Instant update from cache if available
-  const cachedUrls = visiblePaths.map(p => cacheStore.getMediaUrl(p)).filter(Boolean) as string[];
-  if (cachedUrls.length > 0 && cachedUrls.length === visiblePaths.length && isCurrent()) {
-    const currentPaths = store.selectedPaths;
-    const needsSync = currentPaths.length <= 1 || !currentPaths.includes(path as AnyPath);
-    const nextPaths = (needsSync ? visiblePaths : currentPaths) as AnyPath[];
+  // Fast path: all URLs cached → instant display, skip async work
+  const cachedUrls = visiblePaths.map(p => cacheStore.getMediaUrl(p));
+  const allCached = cachedUrls.every(Boolean);
+
+  if (allCached && isCurrent()) {
+    const urls = cachedUrls as string[];
+    const nextPaths = visiblePaths as AnyPath[];
     useMediaStore.setState({
-      mediaBlobUrl: cachedUrls[0],
-      mediaBlobUrls: cachedUrls,
+      mediaBlobUrl: urls[0],
+      mediaBlobUrls: urls,
       mediaType: 'image',
       selectedPaths: nextPaths,
       selectedPathsSet: new Set(nextPaths.map(p => normalizePath(p))),
     });
+    // Ensure dimensions are tracked (non-blocking)
+    urls.forEach((url, i) => cacheStore.ensureImageDimension(visiblePaths[i], url));
+    return;
   }
 
+  // Slow path: fetch URLs and decode
   const res = await MediaAPI.getMediaUrls(visiblePaths as string[], true);
   if (!isCurrent()) return;
 
@@ -347,12 +355,7 @@ async function loadImages(
   }
   if (!isCurrent()) return;
 
-  const currentPaths = useMediaStore.getState().selectedPaths;
-  const needsSync = visiblePaths.length !== currentPaths.length
-    || visiblePaths.some((p, i) => p !== currentPaths[i])
-    || !currentPaths.includes(path as AnyPath);
-  const nextPaths = (needsSync ? visiblePaths : currentPaths) as AnyPath[];
-
+  const nextPaths = visiblePaths as AnyPath[];
   useMediaStore.setState({
     mediaBlobUrl: urls[0] ?? null,
     mediaBlobUrls: urls,

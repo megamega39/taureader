@@ -30,7 +30,7 @@ impl ArchiveCache {
             sevenz_order: Mutex::new(VecDeque::new()),
             data_cache: Mutex::new(HashMap::new()),
             data_order: Mutex::new(VecDeque::new()),
-            max_data_cache: 50,
+            max_data_cache: 200,
             temp_dir: Mutex::new(None),
             extraction_cache: Mutex::new(HashMap::new()),
             extraction_order: Mutex::new(VecDeque::new()),
@@ -42,30 +42,37 @@ impl ArchiveCache {
         &self,
         path: &str,
     ) -> Result<std::sync::Arc<Mutex<ZipArchive<File>>>, String> {
-        let mut handles = self.zip_handles.lock().unwrap();
-        let mut order = self.zip_order.lock().unwrap();
-
-        if let Some(handle) = handles.get(path) {
-            // Move to back of order (most recent)
-            if let Some(pos) = order.iter().position(|p| p == path) {
-                order.remove(pos);
+        // Fast path: check cache under lock
+        {
+            let handles = self.zip_handles.lock().unwrap();
+            let mut order = self.zip_order.lock().unwrap();
+            if let Some(handle) = handles.get(path) {
+                if let Some(pos) = order.iter().position(|p| p == path) {
+                    order.remove(pos);
+                }
+                order.push_back(path.to_string());
+                return Ok(handle.clone());
             }
-            order.push_back(path.to_string());
-            return Ok(handle.clone());
         }
 
-        // Not in cache, open new
+        // I/O outside lock
         let file = File::open(path).map_err(|e| e.to_string())?;
         let archive = ZipArchive::new(file).map_err(|e| e.to_string())?;
         let handle = std::sync::Arc::new(Mutex::new(archive));
 
-        handles.insert(path.to_string(), handle.clone());
-        order.push_back(path.to_string());
-
-        // Prune if too many
-        if order.len() > 10 {
-            if let Some(oldest) = order.pop_front() {
-                handles.remove(&oldest);
+        // Insert under lock (double-check for race)
+        {
+            let mut handles = self.zip_handles.lock().unwrap();
+            let mut order = self.zip_order.lock().unwrap();
+            if let Some(existing) = handles.get(path) {
+                return Ok(existing.clone());
+            }
+            handles.insert(path.to_string(), handle.clone());
+            order.push_back(path.to_string());
+            if order.len() > 10 {
+                if let Some(oldest) = order.pop_front() {
+                    handles.remove(&oldest);
+                }
             }
         }
 
@@ -76,28 +83,38 @@ impl ArchiveCache {
         &self,
         path: &str,
     ) -> Result<std::sync::Arc<Mutex<SevenZReader<File>>>, String> {
-        let mut handles = self.sevenz_handles.lock().unwrap();
-        let mut order = self.sevenz_order.lock().unwrap();
-
-        if let Some(handle) = handles.get(path) {
-            if let Some(pos) = order.iter().position(|p| p == path) {
-                order.remove(pos);
+        // Fast path: check cache under lock
+        {
+            let handles = self.sevenz_handles.lock().unwrap();
+            let mut order = self.sevenz_order.lock().unwrap();
+            if let Some(handle) = handles.get(path) {
+                if let Some(pos) = order.iter().position(|p| p == path) {
+                    order.remove(pos);
+                }
+                order.push_back(path.to_string());
+                return Ok(handle.clone());
             }
-            order.push_back(path.to_string());
-            return Ok(handle.clone());
         }
 
+        // I/O outside lock
         let file = File::open(path).map_err(|e| e.to_string())?;
         let len = file.metadata().map_err(|e| e.to_string())?.len();
         let reader = SevenZReader::new(file, len, "".into()).map_err(|e| e.to_string())?;
         let handle = std::sync::Arc::new(Mutex::new(reader));
 
-        handles.insert(path.to_string(), handle.clone());
-        order.push_back(path.to_string());
-
-        if order.len() > 10 {
-            if let Some(oldest) = order.pop_front() {
-                handles.remove(&oldest);
+        // Insert under lock (double-check for race)
+        {
+            let mut handles = self.sevenz_handles.lock().unwrap();
+            let mut order = self.sevenz_order.lock().unwrap();
+            if let Some(existing) = handles.get(path) {
+                return Ok(existing.clone());
+            }
+            handles.insert(path.to_string(), handle.clone());
+            order.push_back(path.to_string());
+            if order.len() > 10 {
+                if let Some(oldest) = order.pop_front() {
+                    handles.remove(&oldest);
+                }
             }
         }
 

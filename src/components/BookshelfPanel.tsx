@@ -145,6 +145,29 @@ export const BookshelfPanel = memo(function BookshelfPanel() {
       setSelectedId(node.id);
       if (node.type === 'item') {
         loadDirectory(node.isArchive ? `${node.path}!` : node.path);
+      } else if (node.type === 'category') {
+        // カテゴリ配下の全アイテムをファイルリストに表示
+        const collectItems = (n: BookshelfNode): BookshelfNode[] => {
+          if (n.type === 'item') return [n];
+          return n.children.flatMap(collectItems);
+        };
+        const items = node.children.flatMap(collectItems);
+        if (items.length > 0) {
+          const entries = items.map((item) => ({
+            name: (item as any).name,
+            path: normalizePath((item as any).path),
+            isDirectory: !(item as any).isArchive,
+            isArchive: !!(item as any).isArchive,
+            size: 0,
+            mtime: 0,
+          }));
+          useNavigationStore.setState({
+            currentPath: `bookshelf:${node.id}` as any,
+            entries,
+            isLoading: false,
+            error: null,
+          });
+        }
       }
     },
     [setSelectedId, loadDirectory]
@@ -200,14 +223,13 @@ export const BookshelfPanel = memo(function BookshelfPanel() {
               className="tree-item-content"
               onClick={() => {
                 if (editingId !== node.id) {
-                  setSelectedId(node.id);
+                  handleItemClick(node);
                 }
               }}
               onDoubleClick={(e) => {
                 e.stopPropagation();
                 if (editingId !== node.id && isExpandable) {
                   toggleExpand(node.id);
-                  setSelectedId(node.id);
                 }
               }}
             >

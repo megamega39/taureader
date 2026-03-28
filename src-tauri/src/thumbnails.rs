@@ -10,7 +10,7 @@ use tauri::{AppHandle, Manager, Runtime};
 use tokio::sync::Semaphore;
 
 lazy_static! {
-    static ref THUMB_SEMAPHORE: Arc<Semaphore> = Arc::new(Semaphore::new(8));
+    static ref THUMB_SEMAPHORE: Arc<Semaphore> = Arc::new(Semaphore::new(num_cpus::get().max(2)));
 }
 
 /**
