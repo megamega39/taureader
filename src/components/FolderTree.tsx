@@ -11,17 +11,7 @@ import { FileIcon } from './FileIcon';
 import { useLayoutStore } from '../stores/layoutStore';
 import { FolderContextMenu } from './FolderContextMenu';
 import { FileSystemAPI } from '../services/api';
-import {
-  Heart,
-  Home,
-  FileText,
-  Download,
-  Image as ImageIcon,
-  Video,
-  Monitor,
-  Network,
-  FolderOpen
-} from 'lucide-react';
+import { Heart } from 'lucide-react';
 import { useTranslation } from '../i18n';
 import { AnyPath } from '../types/paths';
 
@@ -63,8 +53,17 @@ export function FolderTree() {
 
   const error = useAppStore((s) => s.error);
 
-  const [favExpanded, setFavExpanded] = useState(false);
+  const [favExpanded, setFavExpanded] = useState(() => {
+    return Object.keys(expandedPaths).some(k => k.startsWith('favorite-') && (expandedPaths as any)[k]);
+  });
   const handleToggleFav = useCallback(() => setFavExpanded(prev => !prev), []);
+
+  // expandedPaths が更新された時にお気に入りセクションを自動展開
+  useEffect(() => {
+    if (Object.keys(expandedPaths).some(k => k.startsWith('favorite-') && (expandedPaths as any)[k])) {
+      setFavExpanded(true);
+    }
+  }, [expandedPaths]);
 
   // Flatten the tree for virtualization
   const flatNodes = useMemo(() => {
@@ -80,7 +79,9 @@ export function FolderTree() {
       for (const child of children) {
         const normPath = child.path;
         const nodeKey = `${prefix}-${normPath}`;
-        const isExpanded = (expandedPaths as any)[nodeKey];
+        const isArch = !!(child.isArchive ?? isArchivePath(normPath));
+        const isExpanded = (expandedPaths as any)[nodeKey]
+          || (isArch && (expandedPaths as any)[`${prefix}-${normPath}!`]);
 
         nodes.push({
           id: nodeKey,
@@ -88,7 +89,7 @@ export function FolderTree() {
           path: normPath,
           depth,
           isDirectory: child.isDirectory,
-          isArchive: !!(child.isArchive ?? isArchivePath(normPath)),
+          isArchive: isArch,
           prefix
         });
 
@@ -194,61 +195,93 @@ export function FolderTree() {
         refreshTreeChildren(normParent);
       }
     };
-    const onFolderDeleted = (e: Event) => {
-      const { path } = (e as CustomEvent).detail;
-      const parent = getParentPath(path);
+    // For deletions: remove just the deleted entry from treeChildren (no full refresh)
+    const onEntryDeleted = (e: Event) => {
+      const { path: deletedPath } = (e as CustomEvent).detail;
+      if (!deletedPath) return;
+      // Suppress auto-scroll so tree scroll position is preserved
+      suppressAutoScroll.current = true;
+      setTimeout(() => { suppressAutoScroll.current = false; }, 500);
+      const normDeleted = normalizePath(deletedPath);
+      const parent = getParentPath(deletedPath);
       if (parent) {
         const normParent = normalizePath(parent);
-        refreshTreeChildren(normParent);
+        const ts = useTreeStore.getState();
+        const children = ts.treeChildren[normParent as any];
+        if (children) {
+          useTreeStore.setState((s: any) => ({
+            treeChildren: {
+              ...s.treeChildren,
+              [normParent]: children.filter((c: any) => normalizePath(c.path) !== normDeleted)
+            }
+          }));
+        }
       }
     };
     window.addEventListener('folder-created', onFolderCreated);
     window.addEventListener('folder-renamed', onFolderRenamed);
-    window.addEventListener('folder-deleted', onFolderDeleted);
+    window.addEventListener('folder-deleted', onEntryDeleted);
+    window.addEventListener('file-deleted', onEntryDeleted);
     return () => {
       window.removeEventListener('folder-created', onFolderCreated);
       window.removeEventListener('folder-renamed', onFolderRenamed);
-      window.removeEventListener('folder-deleted', onFolderDeleted);
+      window.removeEventListener('folder-deleted', onEntryDeleted);
+      window.removeEventListener('file-deleted', onEntryDeleted);
     };
   }, [refreshTreeChildren, expandPath]);
 
-  // Centralized F2 rename handler (instead of per-TreeItemRow listener)
+  // Centralized F2 rename handler for tree nodes
   useEffect(() => {
     const handleF2 = (e: KeyboardEvent) => {
       if (e.key !== 'F2') return;
       if (['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
-      // Determine target: selectedTreePath or currentPath
-      const targetPath = selectedTreePath ?? (currentPath ? normalizePath(currentPath) : null);
-      if (!targetPath) return;
-      // Find the node in flatNodes to check conditions
-      const node = flatNodes.find(n => normalizePath(n.path) === normalizePath(targetPath));
+      if (!currentPath) return;
+
+      // For archives: currentPath is "xxx.zip!" but the tree node path is "xxx.zip"
+      let targetPath = normalizePath(currentPath).toLowerCase();
+      // Strip trailing "!" and inner path to get the archive file path
+      const archiveMatch = targetPath.match(/^(.+\.(zip|rar|cbz|cbr|7z|7zip|tar|gz|bz2|xz|iso|lzh|lha|lzma))!/i);
+      if (archiveMatch) {
+        targetPath = archiveMatch[1];
+      }
+
+      const node = flatNodes.find(n => normalizePath(n.path).toLowerCase() === targetPath);
       if (!node) return;
       if (node.isFavoriteHeader || node.isVirtual) return;
-      if (isArchiveOpened(node.path)) return;
       if (shouldHideDeleteForFolder(node.path, node.specialFolderType)) return;
       e.preventDefault();
       parentSetEditingNodeId(node.path);
     };
     window.addEventListener('keydown', handleF2);
     return () => window.removeEventListener('keydown', handleF2);
-  }, [selectedTreePath, currentPath, flatNodes, parentSetEditingNodeId]);
+  }, [currentPath, flatNodes, parentSetEditingNodeId]);
 
-  const { isRestoring, isHydrated, currentLoadId } = useAppStore(
+  const { isRestoring, isHydrated } = useAppStore(
     useShallow((s) => ({
       isRestoring: s.isRestoring,
       isHydrated: s.isHydrated,
-      currentLoadId: useNavigationStore.getState().currentLoadId
     }))
   );
+  const currentLoadId = useNavigationStore((s) => s.currentLoadId);
   const lastProcessedSession = useRef<number>(-1);
   const lastAttemptedAncestor = useRef<string | null>(null);
   const userHasManuallyScrolled = useRef(false);
   const isProgrammaticScroll = useRef(false);
+  const suppressAutoScroll = useRef(false);  // Suppress auto-scroll during deletion
   const activeTreePrefix = useLayoutStore((s) => s.activeTreePrefix);
+  const showBookshelfPanel = useLayoutStore((s) => s.showBookshelfPanel);
 
   useEffect(() => {
     userHasManuallyScrolled.current = false;
   }, [currentPath, currentLoadId]);
+
+  // ツリーパネルが再表示された時にリビールを再実行させる
+  useEffect(() => {
+    if (!showBookshelfPanel) {
+      lastProcessedSession.current = -1;
+      lastAttemptedAncestor.current = null;
+    }
+  }, [showBookshelfPanel]);
 
   const handleTreeScroll = useCallback(() => {
     if (!isProgrammaticScroll.current) {
@@ -259,6 +292,8 @@ export function FolderTree() {
   // Auto-scroll to active item (and to selected item after rename)
   useEffect(() => {
     if (!isHydrated) return;
+
+    if (suppressAutoScroll.current) return;
 
     if (userHasManuallyScrolled.current) return;
 
@@ -417,9 +452,12 @@ export function FolderTree() {
 
             return virtualizer.getVirtualItems().map((vItem) => {
               const node = flatNodes[vItem.index];
-              const isSelected = normSelected
+              const pathMatch = normSelected
                 ? pathMatches(node.path, true)
                 : (normCurrent ? pathMatches(node.path, false) : false);
+              // Only highlight the node in the active tree prefix (avoid dual highlight on favorites + PC)
+              const effectivePrefix = activeTreePrefix === 'fav' ? 'favorite' : activeTreePrefix;
+              const isSelected = pathMatch && (!effectivePrefix || node.prefix === effectivePrefix);
               // An archive is "active" if it's the root of the current navigation path
               const isActiveArchive = node.isArchive && normCurrent && isArchiveOpened(normCurrent as AnyPath) && normCurrent.startsWith(node.path + '!');
 
@@ -447,38 +485,6 @@ export function FolderTree() {
   );
 }
 
-const SPECIAL_ICON_COLORS: Record<string, string> = {
-  desktop: '#3b82f6',
-  documents: '#f59e0b',
-  downloads: '#22c55e',
-  pictures: '#ec4899',
-  videos: '#a855f7',
-  pc: '#64748b',
-  network: '#06b6d4',
-};
-
-function SpecialFolderIcon({
-  type,
-  size = 18,
-  style
-}: {
-  type: string;
-  size?: number;
-  style?: React.CSSProperties;
-}) {
-  const t = type.toLowerCase();
-  const color = SPECIAL_ICON_COLORS[t] ?? '#64748b';
-  const iconStyle = { flexShrink: 0, color, ...style };
-  if (t === 'desktop') return <Home size={size} style={iconStyle} />;
-  if (t === 'documents') return <FileText size={size} style={iconStyle} />;
-  if (t === 'downloads') return <Download size={size} style={iconStyle} />;
-  if (t === 'pictures') return <ImageIcon size={size} style={iconStyle} />;
-  if (t === 'videos') return <Video size={size} style={iconStyle} />;
-  if (t === 'pc') return <Monitor size={size} style={iconStyle} />;
-  if (t === 'network') return <Network size={size} style={iconStyle} />;
-  return <FolderOpen size={size} style={iconStyle} />;
-}
-
 const TreeItemRow = React.memo(function TreeItemRow({
   node,
   virtualItem,
@@ -492,7 +498,7 @@ const TreeItemRow = React.memo(function TreeItemRow({
   hasChildren
 }: {
   node: FlatNode;
-  virtualItem: any;
+  virtualItem: { index: number; start: number; size: number; key: React.Key };
   isSelected: boolean;
   isActiveArchive: boolean;
   isExpanded: boolean;
@@ -666,17 +672,17 @@ const TreeItemRow = React.memo(function TreeItemRow({
         onContextMenu={!node.isFavoriteHeader && !node.isVirtual ? handleContextMenu : undefined}
       >
         <div className="tree-item-lines" style={{ position: 'absolute', left: 0, top: 0, bottom: 0 }}>
-          {Array.from({ length: node.depth }).map((_, i) => (
+          {Array.from({ length: node.depth + 1 }).map((_, i) => (
             <div
               key={i}
               className="tree-item-line"
-              style={{ left: i * 18 + 14 }}
+              style={{ left: i * 18 + 12 }}
             />
           ))}
           {node.depth > 0 && (
             <div
               className="tree-item-line-horizontal"
-              style={{ left: (node.depth - 1) * 18 + 14 }}
+              style={{ left: (node.depth - 1) * 18 + 12, width: 18 }}
             />
           )}
         </div>
@@ -691,20 +697,21 @@ const TreeItemRow = React.memo(function TreeItemRow({
         </span>
         <div
           className="tree-item-content"
+          onClick={handleClick}
+          onDoubleClick={handleDoubleClick}
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
         >
           {node.isFavoriteHeader ? (
             <Heart size={14} style={{ marginRight: 6, color: '#ef4444' }} fill="#ef4444" />
-          ) : node.specialFolderType ? (
-            <SpecialFolderIcon type={node.specialFolderType} size={18} style={{ marginRight: 6 }} />
           ) : (
             <FileIcon
               path={node.path}
               isDirectory={node.isDirectory}
-              size={18}
+              size={16}
               style={{ marginRight: 6 }}
-              variant="classic"
+              variant="system"
+              uniqueIcon={!!node.specialFolderType}
             />
           )}
 
@@ -714,7 +721,7 @@ const TreeItemRow = React.memo(function TreeItemRow({
               type="text"
               className="tree-rename-input"
               defaultValue={node.name}
-              style={{ outline: 'none', border: '1px solid #0078d7', background: 'transparent', color: 'inherit', marginLeft: 4, fontFamily: 'inherit', fontSize: 'inherit', minWidth: 80 }}
+              style={{ outline: 'none', border: '1px solid #0078d7', background: '#fff', color: 'inherit', marginLeft: 4, fontFamily: 'inherit', fontSize: 'inherit', minWidth: 200, width: `${Math.max(200, node.name.length * 8 + 20)}px` }}
               onClick={(e) => e.stopPropagation()}
               onKeyDown={(e) => {
                 if (e.key === 'Escape') setEditingNodeId(null);
@@ -725,8 +732,6 @@ const TreeItemRow = React.memo(function TreeItemRow({
           ) : (
             <span
               className={`tree-name ${isSelected ? 'selected' : ''} ${isActiveArchive ? 'active-archive' : ''}`}
-              onClick={handleClick}
-              onDoubleClick={handleDoubleClick}
             >
               {node.name}
             </span>
@@ -740,7 +745,8 @@ const TreeItemRow = React.memo(function TreeItemRow({
           path={node.path}
           parentPath={getParentPath(node.path)}
           isVirtual={isArchiveOpened(node.path)}
-          hideDelete={shouldHideDeleteForFolder(node.path, node.specialFolderType)}
+          hideDelete={node.prefix === 'favorite' || shouldHideDeleteForFolder(node.path, node.specialFolderType)}
+          hideCreateFolder={node.isArchive}
           onRequestRename={() => {
             setEditingNodeId(node.path);
             setContextMenu(null);

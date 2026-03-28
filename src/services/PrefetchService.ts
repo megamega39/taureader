@@ -5,8 +5,8 @@ import { useMediaCacheStore } from '../stores/mediaCacheStore';
 /** 高優先度: 直近 2〜3 ページ分。即座にプリロード */
 const HIGH_PRIORITY_PAGES = 3;
 /** 低優先度: それ以降の lookahead 範囲 */
-const LOOKAHEAD_MULTIPLIER = 5;
-const LOOKBEHIND_MULTIPLIER = 2;
+const LOOKAHEAD_MULTIPLIER = 3;
+const LOOKBEHIND_MULTIPLIER = 1;
 
 export class PrefetchService {
   private static pendingTimers: ReturnType<typeof setTimeout>[] = [];
@@ -41,22 +41,27 @@ export class PrefetchService {
     const highPriority: DirectoryEntry[] = [];
     const lowPriority: DirectoryEntry[] = [];
 
-    // 高優先: 直近 2〜3 ページ（次ページ側）
-    for (let i = 1; i <= HIGH_PRIORITY_PAGES * pagesPerView; i++) {
-      const idx = curIdx + i;
-      if (idx < allEntries.length) highPriority.push(allEntries[idx]);
+    // 高優先: 直近ページ（見開き時はペアでまとめて取得）
+    const step = pagesPerView;
+    for (let page = 0; page < HIGH_PRIORITY_PAGES; page++) {
+      for (let p = 0; p < step; p++) {
+        const idx = curIdx + 1 + page * step + p;
+        if (idx < allEntries.length) highPriority.push(allEntries[idx]);
+      }
     }
 
     // 低優先: それ以降の前方
-    for (let i = HIGH_PRIORITY_PAGES * pagesPerView + 1; i < lookahead; i++) {
-      const idx = curIdx + i;
-      if (idx < allEntries.length) lowPriority.push(allEntries[idx]);
+    const highEnd = curIdx + 1 + HIGH_PRIORITY_PAGES * step;
+    for (let i = highEnd; i < curIdx + lookahead && i < allEntries.length; i++) {
+      lowPriority.push(allEntries[i]);
     }
 
-    // 後方（戻る側）
-    for (let i = 1; i <= lookbehind; i++) {
-      const idx = curIdx - i;
-      if (idx >= 0) lowPriority.push(allEntries[idx]);
+    // 後方（戻る側）— 見開き時はペアで
+    for (let page = 0; page < lookbehind; page++) {
+      for (let p = 0; p < step; p++) {
+        const idx = curIdx - 1 - page * step - p;
+        if (idx >= 0) lowPriority.push(allEntries[idx]);
+      }
     }
 
     const cacheState = useMediaCacheStore.getState();
@@ -83,9 +88,9 @@ export class PrefetchService {
       }
     };
 
-    // 高優先: 100ms 後から即時開始
-    scheduleBatch(highPriority, 100);
+    // 高優先: 50ms 後から即時開始
+    scheduleBatch(highPriority, 50);
     // 低優先: 高優先の後に余裕を持って開始
-    scheduleBatch(lowPriority, 100 + highPriority.length * 50);
+    scheduleBatch(lowPriority, 50 + highPriority.length * 50);
   }
 }

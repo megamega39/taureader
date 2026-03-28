@@ -1,8 +1,16 @@
 use crate::archive_cache::ArchiveCache;
 use crate::extraction_queue::ExtractionQueue;
 use crate::error::Result;
+use std::hash::{Hash, Hasher};
 use std::io::{Read, Seek, SeekFrom};
 use tauri::{AppHandle, Manager, Runtime};
+
+/// Fast hash for ETag generation (no need for cryptographic strength)
+fn fast_hash(s: &str) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    s.hash(&mut hasher);
+    hasher.finish()
+}
 
 pub fn parse_range(
     range_header: Option<&str>,
@@ -120,6 +128,75 @@ pub fn is_audio_ext(path: &str) -> bool {
         || ext.eq_ignore_ascii_case("aac")
 }
 
+/// Resize image data to fit within max_w × max_h, encoding as JPEG quality 90.
+/// Returns original data if image is already small enough or on any error.
+fn maybe_resize_image(data: Vec<u8>, max_w: u32, max_h: u32) -> (Vec<u8>, &'static str) {
+    // Skip resize for small files — decoding overhead not worth it
+    if data.len() < 1_000_000 {
+        return (data, "");
+    }
+    let img = match image::load_from_memory(&data) {
+        Ok(img) => img,
+        Err(_) => return (data, ""),
+    };
+    if img.width() <= max_w && img.height() <= max_h {
+        return (data, "");
+    }
+
+    use fast_image_resize as fr;
+    use std::num::NonZeroU32;
+
+    let scale = f64::min(max_w as f64 / img.width() as f64, max_h as f64 / img.height() as f64);
+    let new_w = std::cmp::max(1, (img.width() as f64 * scale) as u32);
+    let new_h = std::cmp::max(1, (img.height() as f64 * scale) as u32);
+
+    let src_w = match NonZeroU32::new(img.width()) { Some(v) => v, None => return (data, "") };
+    let src_h = match NonZeroU32::new(img.height()) { Some(v) => v, None => return (data, "") };
+    let dst_w = match NonZeroU32::new(new_w) { Some(v) => v, None => return (data, "") };
+    let dst_h = match NonZeroU32::new(new_h) { Some(v) => v, None => return (data, "") };
+
+    let src_image = match fr::Image::from_vec_u8(src_w, src_h, img.to_rgba8().into_raw(), fr::PixelType::U8x4) {
+        Ok(img) => img,
+        Err(_) => return (data, ""),
+    };
+
+    let mut dst_image = fr::Image::new(dst_w, dst_h, fr::PixelType::U8x4);
+    // Use Bilinear for speed (faster than Lanczos3, good enough for display)
+    let mut resizer = fr::Resizer::new(fr::ResizeAlg::Convolution(fr::FilterType::Bilinear));
+    if resizer.resize(&src_image.view(), &mut dst_image.view_mut()).is_err() {
+        return (data, "");
+    }
+
+    let rgba = match image::RgbaImage::from_raw(new_w, new_h, dst_image.into_vec()) {
+        Some(img) => img,
+        None => return (data, ""),
+    };
+
+    let mut buf = std::io::Cursor::new(Vec::new());
+    let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut buf, 90);
+    if image::DynamicImage::ImageRgba8(rgba).write_with_encoder(encoder).is_err() {
+        return (data, "");
+    }
+    (buf.into_inner(), "image/jpeg")
+}
+
+/// Parse maxw/maxh from query string
+fn parse_resize_params(query: &str) -> Option<(u32, u32)> {
+    let mut max_w = None;
+    let mut max_h = None;
+    for pair in query.split('&') {
+        if let Some(val) = pair.strip_prefix("maxw=") {
+            max_w = val.parse().ok();
+        } else if let Some(val) = pair.strip_prefix("maxh=") {
+            max_h = val.parse().ok();
+        }
+    }
+    match (max_w, max_h) {
+        (Some(w), Some(h)) if w > 0 && h > 0 => Some((w, h)),
+        _ => None,
+    }
+}
+
 pub fn is_supported_content(path: &str) -> bool {
     is_image_ext(path) || is_archive_ext(path) || is_video_ext(path) || is_audio_ext(path)
 }
@@ -128,13 +205,14 @@ fn build_response(
     status: u16,
     etag: &str,
     mime: &str,
+    cache_control: &str,
     body: Vec<u8>,
 ) -> tauri::http::Response<Vec<u8>> {
     tauri::http::Response::builder()
         .status(status)
         .header("Access-Control-Allow-Origin", "*")
         .header("ETag", etag)
-        .header("Cache-Control", "public, max-age=3600")
+        .header("Cache-Control", cache_control)
         .header("Content-Type", mime)
         .body(body)
         .unwrap_or_else(|_| tauri::http::Response::default())
@@ -147,7 +225,7 @@ async fn handle_thumbnail_request<R: Runtime>(
     etag: &str,
 ) -> Result<tauri::http::Response<Vec<u8>>> {
     let data = crate::thumbnails::get_thumbnail(handle, path, cache).await?;
-    Ok(build_response(200, etag, "image/jpeg", data))
+    Ok(build_response(200, etag, "image/jpeg", "public, max-age=86400", data))
 }
 
 async fn handle_archive_request<R: Runtime>(
@@ -157,6 +235,7 @@ async fn handle_archive_request<R: Runtime>(
     cache: &ArchiveCache,
     etag: &str,
     range: Option<&str>,
+    resize: Option<(u32, u32)>,
 ) -> Result<tauri::http::Response<Vec<u8>>> {
     let inner_norm = inner_path
         .replace('\\', "/")
@@ -168,8 +247,9 @@ async fn handle_archive_request<R: Runtime>(
 
     let mut data = Vec::new();
     let mut from_temp = false;
+    // Try to read from temp cache; open file directly (avoids TOCTOU with exists+open)
     if let Some(target_temp) = cache.get_temp_file_path(archive_path, &inner_norm) {
-        if let Ok(mut f) = std::fs::File::open(target_temp) {
+        if let Ok(mut f) = std::fs::File::open(&target_temp) {
             if f.seek(SeekFrom::Start(start)).is_ok() {
                 let mut b = vec![0; chunk_len];
                 if f.read_exact(&mut b).is_ok() {
@@ -187,7 +267,11 @@ async fn handle_archive_request<R: Runtime>(
             let arc_data = queue
                 .get_or_extract(archive_path, &inner_norm, (*cache_arc).clone())
                 .await?;
-            data = arc_data.to_vec();
+            // Avoid cloning if we're the sole owner of the Arc
+            data = match std::sync::Arc::try_unwrap(arc_data) {
+                Ok(vec) => vec,
+                Err(arc) => (*arc).clone(),
+            };
         } else {
             data = crate::archive::read_entry_range(
                 archive_path,
@@ -199,18 +283,32 @@ async fn handle_archive_request<R: Runtime>(
         }
     }
 
-    let mime = mime_guess::from_path(&inner_norm)
+    let mut mime = mime_guess::from_path(&inner_norm)
         .first_or_octet_stream()
         .to_string();
+
+    // Apply resize for display optimization (only for full-file image requests)
+    if !is_range {
+        if let Some((max_w, max_h)) = resize {
+            if is_image_ext(&inner_norm) {
+                let (resized, new_mime) = tokio::task::spawn_blocking(move || {
+                    maybe_resize_image(data, max_w, max_h)
+                }).await.unwrap_or_else(|_| (Vec::new(), ""));
+                data = resized;
+                if !new_mime.is_empty() {
+                    mime = new_mime.to_string();
+                }
+            }
+        }
+    }
+
     let status = if is_range { 206 } else { 200 };
-    let mut resp = build_response(status, etag, &mime, data);
+    // Archives are immutable — cache aggressively
+    let mut resp = build_response(status, etag, &mime, "public, max-age=604800", data);
     if is_range {
-        resp.headers_mut().insert(
-            "Content-Range",
-            format!("bytes {}-{}/{}", start, end, file_len)
-                .parse()
-                .unwrap(),
-        );
+        if let Ok(val) = format!("bytes {}-{}/{}", start, end, file_len).parse() {
+            resp.headers_mut().insert("Content-Range", val);
+        }
     }
     Ok(resp)
 }
@@ -218,6 +316,7 @@ async fn handle_archive_request<R: Runtime>(
 fn handle_local_file_request(
     path: &str,
     range: Option<&str>,
+    resize: Option<(u32, u32)>,
 ) -> Result<tauri::http::Response<Vec<u8>>> {
     let mut file = std::fs::File::open(path)?;
     let meta = file.metadata()?;
@@ -228,9 +327,11 @@ fn handle_local_file_request(
     file.seek(SeekFrom::Start(start))?;
     file.read_exact(&mut buf)?;
 
-    let mime = mime_guess::from_path(path)
+    let mut mime = mime_guess::from_path(path)
         .first_or_octet_stream()
         .to_string();
+
+    // Resize is handled by the caller (handle_request) via spawn_blocking
     let status = if is_range { 206 } else { 200 };
     let mut resp = tauri::http::Response::builder()
         .status(status)
@@ -257,7 +358,18 @@ pub async fn handle_request<R: Runtime>(
         .unwrap_or(std::borrow::Cow::Borrowed(full_path))
         .to_string();
     let path_str = decoded_path.trim_start_matches('/').to_string();
-    let is_thumb = request.uri().query().unwrap_or("").contains("type=thumb");
+
+    // Security: reject directory traversal attempts
+    if path_str.contains("..") {
+        return tauri::http::Response::builder()
+            .status(403)
+            .body(b"Forbidden".to_vec())
+            .unwrap();
+    }
+
+    let query = request.uri().query().unwrap_or("");
+    let is_thumb = query.contains("type=thumb");
+    let resize_params = parse_resize_params(query);
     let range = request.headers().get("Range").and_then(|h| h.to_str().ok());
     let if_none_match = request
         .headers()
@@ -275,12 +387,16 @@ pub async fn handle_request<R: Runtime>(
                 .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
                 .map(|d| d.as_secs())
                 .unwrap_or(0);
+            let resize_tag = match resize_params {
+                Some((w, h)) => format!("r{}x{}", w, h),
+                None => "f".to_string(),
+            };
             etag = format!(
-                "W/\"{}-{:x}-{:x}-{}\"",
-                format!("{:x}", md5::compute(inner)),
+                "W/\"{:x}-{:x}-{:x}-{}\"",
+                fast_hash(inner),
                 mtime,
                 meta.len(),
-                if is_thumb { "t" } else { "f" }
+                if is_thumb { "t".to_string() } else { resize_tag.clone() }
             );
         }
     } else if let Ok(meta) = std::fs::metadata(&path_str) {
@@ -290,26 +406,48 @@ pub async fn handle_request<R: Runtime>(
             .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
             .map(|d| d.as_secs())
             .unwrap_or(0);
+        let resize_tag = match resize_params {
+            Some((w, h)) => format!("r{}x{}", w, h),
+            None => "f".to_string(),
+        };
         etag = format!(
-            "W/\"{}-{:x}-{:x}-{}\"",
-            format!("{:x}", md5::compute(&path_str)),
+            "W/\"{:x}-{:x}-{:x}-{}\"",
+            fast_hash(&path_str),
             mtime,
             meta.len(),
-            if is_thumb { "t" } else { "f" }
+            if is_thumb { "t".to_string() } else { resize_tag }
         );
     }
 
     if !etag.is_empty() && if_none_match == Some(&etag) {
-        return build_response(304, &etag, "text/plain", Vec::new());
+        return build_response(304, &etag, "text/plain", "public, max-age=3600", Vec::new());
     }
 
     let cache = handle.state::<std::sync::Arc<ArchiveCache>>();
     let result = if is_thumb {
         handle_thumbnail_request(handle, &path_str, cache.as_ref(), &etag).await
     } else if let Some((archive, inner)) = archive_parts {
-        handle_archive_request(handle, archive, inner, cache.as_ref(), &etag, range).await
+        handle_archive_request(handle, archive, inner, cache.as_ref(), &etag, range, resize_params).await
     } else {
-        handle_local_file_request(&path_str, range)
+        let mut res = handle_local_file_request(&path_str, range, resize_params);
+        // Apply resize via spawn_blocking for local files (non-range image requests)
+        if let Ok(ref mut resp) = res {
+            if !range.is_some() {
+                if let Some((max_w, max_h)) = resize_params {
+                    if is_image_ext(&path_str) {
+                        let body = std::mem::take(resp.body_mut());
+                        let (resized, new_mime) = tokio::task::spawn_blocking(move || {
+                            maybe_resize_image(body, max_w, max_h)
+                        }).await.unwrap_or_else(|_| (Vec::new(), ""));
+                        *resp.body_mut() = resized;
+                        if !new_mime.is_empty() {
+                            resp.headers_mut().insert("Content-Type", new_mime.parse().unwrap());
+                        }
+                    }
+                }
+            }
+        }
+        res
     };
 
     match result {

@@ -225,6 +225,7 @@ export function FileList() {
   }, [loadDirectory]);
 
   const [editingPath, setEditingPath] = useState<string | null>(null);
+  const [creatingFolder, setCreatingFolder] = useState(false);
   const isVirtual = currentPath ? isArchiveOpened(currentPath) : false;
 
   const startRename = useCallback((path: string) => {
@@ -270,6 +271,7 @@ export function FileList() {
         const sel = sortedEntries.find((x) => x.path === selectedPath);
         if (
           sel &&
+          (sel.isDirectory || sel.isArchive) &&
           !isVirtual &&
           !isArchiveOpened(sel.path) &&
           !(sel.isDirectory && shouldHideDeleteForFolder(sel.path))
@@ -280,7 +282,7 @@ export function FileList() {
         return;
       }
       if (e.key !== 'Enter') return;
-      const sel = sortedEntries.find((x) => x.path === selectedPath) ?? sortedEntries[0];
+      const sel = sortedEntries.find((x) => x.path === selectedPath) ?? sortedEntries[0] ?? null;
       if (sel && (sel.isDirectory || sel.isArchive)) {
         e.preventDefault();
         loadDirectory(sel.path);
@@ -307,10 +309,10 @@ export function FileList() {
   const closeContextMenu = useCallback(() => setContextMenu(null), []);
 
   const handleFileDeleted = useCallback(
-    () => {
-      if (currentPath) loadDirectory(currentPath);
+    (deletedPath: string) => {
+      useNavigationStore.getState().removeEntry(deletedPath);
     },
-    [currentPath, loadDirectory]
+    []
   );
 
   const handleFileRenamed = useCallback(
@@ -327,7 +329,32 @@ export function FileList() {
     mtime: { label: t('fileList.date'), sortBy: 'mtime', className: 'file-list-col-mtime' },
   };
 
+  // Global F2 rename handler (works even when FileList is not focused)
+  // Only allows renaming directories and archives, not regular files
   useEffect(() => {
+    const handleGlobalF2 = (e: KeyboardEvent) => {
+      if (e.key !== 'F2') return;
+      if (['INPUT', 'SELECT', 'TEXTAREA'].includes((e.target as HTMLElement)?.tagName)) return;
+      if (editingPath) return;
+      const sel = sortedEntries.find((x) => x.path === selectedPath);
+      if (
+        sel &&
+        (sel.isDirectory || sel.isArchive) &&
+        !isVirtual &&
+        !isArchiveOpened(sel.path) &&
+        !(sel.isDirectory && shouldHideDeleteForFolder(sel.path))
+      ) {
+        e.preventDefault();
+        startRename(sel.path);
+      }
+    };
+    window.addEventListener('keydown', handleGlobalF2);
+    return () => window.removeEventListener('keydown', handleGlobalF2);
+  }, [sortedEntries, selectedPath, editingPath, isVirtual, startRename]);
+
+  useEffect(() => {
+    const { removeEntry } = useNavigationStore.getState();
+
     const refresh = (e?: Event) => {
       let pathToLoad: string | null = currentPath != null ? String(currentPath) : null;
       if (e && e instanceof CustomEvent) {
@@ -344,19 +371,28 @@ export function FileList() {
       }
       if (pathToLoad) loadDirectory(pathToLoad);
     };
+
+    const onDeleted = (e: Event) => {
+      const { path } = (e as CustomEvent<{ path: string }>).detail;
+      if (path) removeEntry(path);
+    };
+
     const onFolderRenamed = (e: Event) => refresh(e);
     const onFileRenamed = (e: Event) => refresh(e);
     window.addEventListener('folder-renamed', onFolderRenamed);
-    window.addEventListener('folder-deleted', refresh);
+    window.addEventListener('folder-deleted', onDeleted);
     window.addEventListener('file-renamed', onFileRenamed);
-    window.addEventListener('file-deleted', refresh);
+    window.addEventListener('file-deleted', onDeleted);
     window.addEventListener('folder-created', refresh);
+    const onStartCreateFolder = () => setCreatingFolder(true);
+    window.addEventListener('start-create-folder', onStartCreateFolder);
     return () => {
       window.removeEventListener('folder-renamed', onFolderRenamed);
-      window.removeEventListener('folder-deleted', refresh);
+      window.removeEventListener('folder-deleted', onDeleted);
       window.removeEventListener('file-renamed', onFileRenamed);
-      window.removeEventListener('file-deleted', refresh);
+      window.removeEventListener('file-deleted', onDeleted);
       window.removeEventListener('folder-created', refresh);
+      window.removeEventListener('start-create-folder', onStartCreateFolder);
     };
   }, [currentPath, loadDirectory, setSelectedPath, setSelectedPaths]);
 
@@ -435,6 +471,49 @@ export function FileList() {
               </div>
             )}
 
+            {creatingFolder && (
+              <div className={styles.item} style={{ height: 18, display: 'flex', alignItems: 'center' }}>
+                <span className={styles.itemColIcon}>
+                  <FileIcon path={currentPath ? String(currentPath) + '/__new__' : '__new__'} isDirectory size={16} />
+                </span>
+                <input
+                  type="text"
+                  className={styles.renameInput}
+                  defaultValue={t('dialog.newFolderDefaultName')}
+                  autoFocus
+                  style={{ flex: 1 }}
+                  onClick={(ev) => ev.stopPropagation()}
+                  onFocus={(ev) => ev.target.select()}
+                  onKeyDown={async (ev) => {
+                    if (ev.key === 'Enter') {
+                      ev.preventDefault();
+                      const name = ev.currentTarget.value.trim();
+                      if (name && currentPath) {
+                        const result = await FileSystemAPI.createFolder(String(currentPath), name);
+                        if (result.ok) {
+                          window.dispatchEvent(new CustomEvent('folder-created', { detail: { parentPath: currentPath } }));
+                        } else {
+                          alert(result.error);
+                        }
+                      }
+                      setCreatingFolder(false);
+                    } else if (ev.key === 'Escape') {
+                      setCreatingFolder(false);
+                    }
+                  }}
+                  onBlur={async (ev) => {
+                    const name = ev.target.value.trim();
+                    if (name && name !== t('dialog.newFolderDefaultName') && currentPath) {
+                      const result = await FileSystemAPI.createFolder(String(currentPath), name);
+                      if (result.ok) {
+                        window.dispatchEvent(new CustomEvent('folder-created', { detail: { parentPath: currentPath } }));
+                      }
+                    }
+                    setCreatingFolder(false);
+                  }}
+                />
+              </div>
+            )}
             <div
               className={styles.itemsVirtualInner}
               style={{
@@ -492,6 +571,7 @@ export function FileList() {
             parentPath={currentPath}
             isVirtual={isVirtual}
             hideDelete={shouldHideDeleteForFolder(contextMenu.entry.path)}
+            hideCreateFolder={contextMenu.entry.isArchive}
             onClose={closeContextMenu}
           />
         ) : (
@@ -523,7 +603,7 @@ const FileListItem = memo(({
   onSetEditingPath,
   onHover,
 }: {
-  virtualItem: any;
+  virtualItem: { index: number; start: number; size: number; key: React.Key };
   entry: DirectoryEntry;
   isSelected: boolean;
   editingPath: string | null;

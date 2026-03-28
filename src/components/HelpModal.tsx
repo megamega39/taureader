@@ -43,15 +43,34 @@ export function HelpModal({ onClose }: Props) {
   const renderShortcuts = () => (
     <div className={styles.helpContent}>
       <p className={styles.shortcutNote}>{t('help.shortcuts.note')}</p>
+
+      <h4 className={styles.shortcutCategory}>{t('help.shortcuts.navCategory')}</h4>
       <div className={styles.shortcutGrid}>
         <div className={styles.shortcutItem}><kbd>Space</kbd> / <kbd>Backspace</kbd><span>{t('help.shortcuts.pagePrevNext')}</span></div>
         <div className={styles.shortcutItem}><kbd>←</kbd> / <kbd>→</kbd><span>{t('help.shortcuts.prevNext')}</span></div>
         <div className={styles.shortcutItem}><kbd>Home</kbd> / <kbd>End</kbd><span>{t('help.shortcuts.firstLast')}</span></div>
         <div className={styles.shortcutItem}><kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>→</kbd><span>{t('help.shortcuts.history')}</span></div>
         <div className={styles.shortcutItem}><kbd>Alt</kbd>+<kbd>↑</kbd><span>{t('help.shortcuts.upDir')}</span></div>
+      </div>
+
+      <h4 className={styles.shortcutCategory}>{t('help.shortcuts.viewCategory')}</h4>
+      <div className={styles.shortcutGrid}>
         <div className={styles.shortcutItem}><kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd><span>{t('help.shortcuts.viewModes')}</span></div>
         <div className={styles.shortcutItem}><kbd>F</kbd> / <kbd>F11</kbd><span>{t('help.shortcuts.fullscreen')}</span></div>
+        <div className={styles.shortcutItem}><kbd>+</kbd> / <kbd>Ctrl</kbd>+<kbd>↑</kbd><span>{t('help.shortcuts.zoomIn')}</span></div>
+        <div className={styles.shortcutItem}><kbd>-</kbd> / <kbd>Ctrl</kbd>+<kbd>↓</kbd><span>{t('help.shortcuts.zoomOut')}</span></div>
+        <div className={styles.shortcutItem}><kbd>0</kbd><span>{t('help.shortcuts.zoomReset')}</span></div>
+        <div className={styles.shortcutItem}><kbd>B</kbd><span>{t('help.shortcuts.binding')}</span></div>
+      </div>
+
+      <h4 className={styles.shortcutCategory}>{t('help.shortcuts.fileCategory')}</h4>
+      <div className={styles.shortcutGrid}>
         <div className={styles.shortcutItem}><kbd>F2</kbd><span>{t('help.shortcuts.rename')}</span></div>
+        <div className={styles.shortcutItem}><kbd>Del</kbd><span>{t('help.shortcuts.deleteFile')}</span></div>
+      </div>
+
+      <h4 className={styles.shortcutCategory}>{t('help.shortcuts.otherCategory')}</h4>
+      <div className={styles.shortcutGrid}>
         <div className={styles.shortcutItem}><kbd>F1</kbd><span>{t('help.shortcuts.help')}</span></div>
       </div>
     </div>

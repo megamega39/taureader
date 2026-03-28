@@ -61,12 +61,13 @@ export async function loadViewerFromStorage(): Promise<void> {
       const data = (raw[VIEWER_KEY] || raw['viewer_state']) as any;
 
       if (data) {
+        if (Array.isArray(data.history)) useNavigationStore.setState({ history: data.history });
         if (data.historyIndex != null) useNavigationStore.setState({ historyIndex: data.historyIndex });
         if (Array.isArray(data.favorites)) useFavoriteStore.setState({ favorites: data.favorites });
         if (Array.isArray(data.bookshelfNodes)) {
           useBookshelfStore.setState({
             nodes: data.bookshelfNodes,
-            expandedIds: data.bookshelfExpandedIds ? new Set(data.bookshelfExpandedIds as string[]) : new Set(),
+            // expandedIds は再起動時にリセット（セッション中のみ保持）
           });
         }
         // expandedPaths は復元しない。revealPath が currentPath のアンセストルのみ展開する
@@ -161,88 +162,86 @@ export async function saveViewerToStorage(): Promise<void> {
   });
 }
 
-// Coordinate: Favorites change -> Save
-useFavoriteStore.subscribe((state, prevState) => {
-  if (state.favorites !== prevState.favorites) {
-    saveViewerToStorage();
-  }
-});
+/**
+ * Store subscriptions - coordinating side-effects between stores.
+ * All subscriptions are grouped here for maintainability.
+ */
+function initStoreSubscriptions() {
+  // Favorites change -> Save
+  useFavoriteStore.subscribe((state, prevState) => {
+    if (state.favorites !== prevState.favorites) saveViewerToStorage();
+  });
 
-// Coordinate: Bookshelf change -> Save
-useBookshelfStore.subscribe((state, prevState) => {
-  if (state.nodes !== prevState.nodes || state.expandedIds !== prevState.expandedIds) {
-    saveViewerToStorage();
-  }
-});
+  // Bookshelf change -> Save
+  useBookshelfStore.subscribe((state, prevState) => {
+    if (state.nodes !== prevState.nodes || state.expandedIds !== prevState.expandedIds) saveViewerToStorage();
+  });
 
-// Coordinate: Navigation changed -> Tree Reveal & Watcher
-// Note: revealPath is called from loadDirectory (and PersistenceManager). Do not duplicate here to avoid races.
-useNavigationStore.subscribe((state, prevState) => {
-  if (state.currentPath && state.currentPath !== prevState.currentPath) {
-    const strPath = state.currentPath as string;
-    const norm = strPath.toLowerCase();
-
-    if (!strPath.includes('!') && norm !== 'pc' && norm !== 'network') {
-      FileSystemAPI.watchDirectory(strPath);
-    }
-    saveViewerToStorage();
-  }
-});
-
-// Coordinate: Directory Load result -> Sync other stores
-useNavigationStore.subscribe((state, prevState) => {
-  if (state.entries !== prevState.entries && state.currentPath) {
-    const { entries, currentPath } = state;
-
-    // Sync Tree: entries が空（再読込中）のときは既存の treeChildren を保持してチラつきを防ぐ
-    const dirEntries = entries
-      .filter(e => e.isDirectory || e.isArchive)
-      .map(e => ({ name: e.name, path: e.path, isDirectory: e.isDirectory, isArchive: e.isArchive }));
-    if (dirEntries.length > 0) {
-      useTreeStore.setState((s: any) => ({
-        treeChildren: {
-          ...s.treeChildren,
-          [currentPath as any]: dirEntries
-        }
-      }));
-    }
-
-    // Sync Media
-    const mediaEntries = entries.filter(isMediaEntry);
-    const mediaStore = useMediaStore.getState();
-
-    const pathChanged = currentPath !== prevState.currentPath;
-
-    if (mediaEntries.length > 0 && (pathChanged || mediaStore.imageEntries.length === 0)) {
-      mediaStore.setImageEntries(mediaEntries);
-      const newSelected = useMediaStore.getState().selectedPath;
-      if (newSelected) {
-        mediaStore.loadMedia(newSelected);
+  // Navigation changed -> Watcher & Save
+  useNavigationStore.subscribe((state, prevState) => {
+    if (state.currentPath && state.currentPath !== prevState.currentPath) {
+      const strPath = state.currentPath as string;
+      const norm = strPath.toLowerCase();
+      if (!strPath.includes('!') && norm !== 'pc' && norm !== 'network') {
+        FileSystemAPI.watchDirectory(strPath);
       }
-    } else if (mediaEntries.length === 0) {
-      // 読み込み完了後に空フォルダの場合のみ表示をクリア（読み込み中は前の画像を維持してチラつき防止）
-      useMediaStore.setState(
-        state.isLoading
-          ? { imageEntries: mediaEntries }
-          : {
-              imageEntries: mediaEntries,
-              selectedPath: null,
-              selectedPaths: [],
-              selectedPathsSet: new Set(),
-              mediaBlobUrl: null,
-              mediaBlobUrls: [],
-              mediaType: null,
-            }
-      );
+      saveViewerToStorage();
     }
-  }
-});
+  });
 
-// Global watcher listener
-FileSystemAPI.onFileSystemChanged(({ path }) => {
-  if (typeof path !== 'string') return;
-  const nav = useNavigationStore.getState();
-  if (nav.currentPath === path && !nav.isLoading) {
-    nav.loadDirectory(path, { pushHistory: false });
-  }
-});
+  // Directory load result -> Sync tree & media stores
+  useNavigationStore.subscribe((state, prevState) => {
+    if (state.entries !== prevState.entries && state.currentPath) {
+      const { entries, currentPath } = state;
+      const pathChanged = currentPath !== prevState.currentPath;
+
+      // Sync Tree: only on path change or full reload (not on removeEntry)
+      if (pathChanged) {
+        const dirEntries = entries
+          .filter(e => e.isDirectory || e.isArchive)
+          .map(e => ({ name: e.name, path: e.path, isDirectory: e.isDirectory, isArchive: e.isArchive }));
+        if (dirEntries.length > 0) {
+          useTreeStore.setState((s: any) => ({
+            treeChildren: { ...s.treeChildren, [currentPath as any]: dirEntries }
+          }));
+        }
+      }
+
+      // Sync Media
+      const mediaEntries = entries.filter(isMediaEntry);
+      const mediaStore = useMediaStore.getState();
+
+      if (mediaEntries.length > 0 && (pathChanged || mediaStore.imageEntries.length === 0)) {
+        mediaStore.setImageEntries(mediaEntries);
+        const newSelected = useMediaStore.getState().selectedPath;
+        if (newSelected) mediaStore.loadMedia(newSelected);
+      } else if (mediaEntries.length === 0) {
+        useMediaStore.setState(
+          state.isLoading
+            ? { imageEntries: mediaEntries }
+            : {
+                imageEntries: mediaEntries, selectedPath: null, selectedPaths: [],
+                selectedPathsSet: new Set(), mediaBlobUrl: null, mediaBlobUrls: [], mediaType: null,
+              }
+        );
+      }
+    }
+  });
+
+  // Global file watcher (suppressed briefly after app-initiated deletions)
+  let watcherSuppressedUntil = 0;
+  window.addEventListener('file-deleted', () => { watcherSuppressedUntil = Date.now() + 1000; });
+  window.addEventListener('folder-deleted', () => { watcherSuppressedUntil = Date.now() + 1000; });
+
+  FileSystemAPI.onFileSystemChanged(({ path }) => {
+    if (typeof path !== 'string') return;
+    if (Date.now() < watcherSuppressedUntil) return;
+    const nav = useNavigationStore.getState();
+    if (nav.currentPath === path && !nav.isLoading) {
+      nav.loadDirectory(path, { pushHistory: false });
+    }
+  });
+}
+
+// Auto-initialize subscriptions on module load
+initStoreSubscriptions();

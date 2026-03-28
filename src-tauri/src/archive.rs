@@ -3,6 +3,7 @@ use crate::error::{AppError, Result};
 use lazy_static::lazy_static;
 use serde::{Deserialize, Serialize};
 use std::io::Read;
+use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::sync::Mutex;
 use tauri::Manager;
@@ -40,38 +41,28 @@ impl<'a> ArchiveProvider for ZipProvider<'a> {
     fn list_entries(&self, cache: &ArchiveCache) -> Result<Vec<ArchiveEntry>> {
         let handle = cache.get_zip_handle(self.path)?;
         let mut archive = handle.lock().unwrap();
-        let mut entries = Vec::new();
+        let mut entries = Vec::with_capacity(archive.len());
         for i in 0..archive.len() {
             let file = archive
-                .by_index(i)
+                .by_index_raw(i)
                 .map_err(|e| AppError::Archive(e.to_string()))?;
-            // Prefer ExtendedTimestamp (Unix mtime) when present; fallback to DOS DateTime
+            // Use DOS DateTime directly — avoids chrono overhead and extra_data parsing
             let mtime = file
-                .extra_data_fields()
-                .find_map(|ef| {
-                    if let zip::ExtraField::ExtendedTimestamp(et) = ef {
-                        et.mod_time().map(|t| t as i64)
-                    } else {
-                        None
-                    }
-                })
-                .or_else(|| {
-                    file.last_modified().and_then(|dt| {
-                        chrono::NaiveDate::from_ymd_opt(
-                            dt.year() as i32,
-                            dt.month() as u32,
-                            dt.day() as u32,
-                        )
-                        .and_then(|d| {
-                            chrono::NaiveTime::from_hms_opt(
-                                dt.hour() as u32,
-                                dt.minute() as u32,
-                                dt.second() as u32,
-                            )
-                            .map(|t| d.and_time(t))
-                        })
-                        .map(|ndt| ndt.and_utc().timestamp())
-                    })
+                .last_modified()
+                .map(|dt| {
+                    // Simple DOS date→timestamp: days since epoch approximation
+                    let y = dt.year() as i64;
+                    let m = dt.month() as i64;
+                    let d = dt.day() as i64;
+                    let h = dt.hour() as i64;
+                    let min = dt.minute() as i64;
+                    let s = dt.second() as i64;
+                    // Approximate: good enough for sorting
+                    let days = (y - 1970) * 365 + (y - 1969) / 4 + match m {
+                        1 => 0, 2 => 31, 3 => 59, 4 => 90, 5 => 120, 6 => 151,
+                        7 => 181, 8 => 212, 9 => 243, 10 => 273, 11 => 304, _ => 334,
+                    } + d - 1;
+                    days * 86400 + h * 3600 + min * 60 + s
                 })
                 .unwrap_or(0);
             entries.push(ArchiveEntry {
@@ -146,9 +137,8 @@ impl<'a> ArchiveProvider for SevenZProvider<'a> {
     fn extract_entry(&self, inner_path: &str, _cache: &ArchiveCache) -> Result<Vec<u8>> {
         let mut found = false;
         let mut inner_buf = Vec::new();
-        let target = inner_path.to_string();
         sevenz_rust::decompress_file_with_extract_fn(Path::new(self.path), "", |entry, r, _| {
-            if entry.name().replace('\\', "/") == target {
+            if entry.name().replace('\\', "/") == inner_path {
                 found = true;
                 let _ = r.read_to_end(&mut inner_buf);
                 Ok(false)
@@ -191,52 +181,42 @@ impl<'a> ArchiveProvider for RarProvider<'a> {
         if let Some(cached_temp) = cache.get_extraction_path(self.path) {
             return self.list_temp_dir(&cached_temp);
         }
-        let _lock = RAR_LOCK.lock().unwrap();
-        if let Some(cached_temp) = cache.get_extraction_path(self.path) {
-            return self.list_temp_dir(&cached_temp);
-        }
-        let temp_hash = format!("{:x}", md5::compute(self.path.as_bytes()));
-        let temp_dir = std::env::temp_dir().join(format!("taureader_rar_{}", temp_hash));
-        std::fs::create_dir_all(&temp_dir)
-            .map_err(|e| AppError::Archive(format!("Failed to create temp dir: {}", e)))?;
-        let path_buf = Path::new(self.path).canonicalize()
-            .map_err(|e| AppError::Archive(format!("RAR file not found or inaccessible: {} ({})", self.path, e)))?;
-        let rar_path = path_buf.to_string_lossy();
-        let archive = rar::Archive::extract_all(&*rar_path, &temp_dir.to_string_lossy(), "")
-            .map_err(|e| AppError::Archive(format!("RAR extract failed for {:?}: {}", self.path, e)))?;
-        cache.set_extraction_path(self.path.to_string(), temp_dir.clone());
-        let mut entries = Vec::new();
-        for e in &archive.files {
-            // RAR5: mtime may be in extra block (when extra_area has FileTimeBlock); base mtime is Unix sec when flags.time
-            let mtime = e.extra
-                .file_time
-                .as_ref()
-                .and_then(|ft| ft.modification_time)
-                .map(|ndt| ndt.and_utc().timestamp())
-                .unwrap_or_else(|| e.mtime as i64);
-            entries.push(ArchiveEntry {
-                name: e.name.clone().replace('\\', "/"),
-                is_dir: e.flags.directory,
-                size: e.unpacked_size,
-                mtime,
-            });
-        }
+        // Use 7z.exe to list entries (supports RAR4/RAR5 fully)
+        let entries = list_entries_via_7z(self.path)?;
         Ok(entries)
     }
 
     fn extract_entry(&self, inner_path: &str, cache: &ArchiveCache) -> Result<Vec<u8>> {
+        let norm = inner_path.replace('\\', "/");
+        let norm = norm.trim_start_matches('/');
+
+        // 1. Check if already extracted (full extract cache or previous single extract)
         if let Some(cached_temp) = cache.get_extraction_path(self.path) {
-            let p = cached_temp.join(inner_path.replace('\\', "/").trim_start_matches('/'));
+            let p = cached_temp.join(norm);
             if p.exists() {
                 return Ok(std::fs::read(p)?);
             }
         }
-        self.list_entries(cache)?; // Force extraction
-        if let Some(cached_temp) = cache.get_extraction_path(self.path) {
-            let p = cached_temp.join(inner_path.replace('\\', "/").trim_start_matches('/'));
+
+        // 2. Single-file extract (fast: only extracts the one file we need)
+        let temp_hash = format!("{:x}", md5::compute(self.path.as_bytes()));
+        let temp_dir = std::env::temp_dir().join(format!("tr_{}", &temp_hash[..8]));
+        if extract_single_via_7z(self.path, norm, &temp_dir).is_ok() {
+            let p = temp_dir.join(norm);
             if p.exists() {
+                // Set extraction path so future reads find files here
+                cache.set_extraction_path(self.path.to_string(), temp_dir);
                 return Ok(std::fs::read(p)?);
             }
+        }
+
+        // 3. Fallback: full extract (in case single extract failed)
+        let _lock = RAR_LOCK.lock().unwrap();
+        extract_via_7z(self.path, &temp_dir)?;
+        cache.set_extraction_path(self.path.to_string(), temp_dir.clone());
+        let p = temp_dir.join(norm);
+        if p.exists() {
+            return Ok(std::fs::read(p)?);
         }
         Err(AppError::NotFound(inner_path.to_string()))
     }
@@ -293,6 +273,139 @@ impl<'a> RarProvider<'a> {
     }
 }
 
+/// Find the 7z sidecar binary path
+fn get_7z_path() -> Result<std::path::PathBuf> {
+    let exe = std::env::current_exe().map_err(|e| AppError::Internal(e.to_string()))?;
+    let dir = exe.parent().ok_or_else(|| AppError::Internal("No parent dir".into()))?;
+    let sidecar = dir.join("7z-x86_64-pc-windows-msvc.exe");
+    if sidecar.exists() {
+        return Ok(sidecar);
+    }
+    // Fallback: check system-installed 7z
+    let system_7z = Path::new("C:\\Program Files\\7-Zip\\7z.exe");
+    if system_7z.exists() {
+        return Ok(system_7z.to_path_buf());
+    }
+    Err(AppError::NotFound("7z.exe not found".into()))
+}
+
+/// List archive entries using 7z.exe (supports RAR4/RAR5/7z/ZIP etc.)
+fn list_entries_via_7z(archive_path: &str) -> Result<Vec<ArchiveEntry>> {
+    let seven_z = get_7z_path()?;
+    let output = std::process::Command::new(&seven_z)
+        .args(["l", "-slt", "-sccUTF-8", archive_path])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .creation_flags(0x08000000) // CREATE_NO_WINDOW
+        .output()
+        .map_err(|e| AppError::Archive(format!("Failed to run 7z: {}", e)))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(AppError::Archive(format!("7z list failed: {}", stderr)));
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut entries = Vec::new();
+    let mut current_path = String::new();
+    let mut current_size: u64 = 0;
+    let mut current_is_dir = false;
+    let mut current_mtime: i64 = 0;
+    let mut in_entry = false;
+
+    for line in stdout.lines() {
+        let line = line.trim();
+        if line.starts_with("Path = ") && in_entry {
+            // Save previous entry
+            if !current_path.is_empty() {
+                entries.push(ArchiveEntry {
+                    name: current_path.replace('\\', "/"),
+                    is_dir: current_is_dir,
+                    size: current_size,
+                    mtime: current_mtime,
+                });
+            }
+            current_path = line["Path = ".len()..].to_string();
+            current_size = 0;
+            current_is_dir = false;
+            current_mtime = 0;
+        } else if line.starts_with("Path = ") {
+            // First "Path = " is the archive itself, skip it
+            in_entry = true;
+        } else if line.starts_with("Size = ") {
+            current_size = line["Size = ".len()..].parse().unwrap_or(0);
+        } else if line.starts_with("Folder = +") {
+            current_is_dir = true;
+        } else if line.starts_with("Modified = ") {
+            // Parse "2024-11-28 06:04:32" format
+            let date_str = &line["Modified = ".len()..];
+            if let Ok(dt) = chrono::NaiveDateTime::parse_from_str(date_str, "%Y-%m-%d %H:%M:%S") {
+                current_mtime = dt.and_utc().timestamp();
+            }
+        }
+    }
+    // Push last entry
+    if !current_path.is_empty() && in_entry {
+        entries.push(ArchiveEntry {
+            name: current_path.replace('\\', "/"),
+            is_dir: current_is_dir,
+            size: current_size,
+            mtime: current_mtime,
+        });
+    }
+
+    Ok(entries)
+}
+
+/// Extract an archive to a directory using 7z.exe
+fn extract_via_7z(archive_path: &str, output_dir: &Path) -> Result<()> {
+    let seven_z = get_7z_path()?;
+    std::fs::create_dir_all(output_dir)?;
+    let output = std::process::Command::new(&seven_z)
+        .args([
+            "x", "-y",
+            &format!("-o{}", output_dir.to_string_lossy()),
+            "-sccUTF-8",
+            archive_path,
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .creation_flags(0x08000000) // CREATE_NO_WINDOW
+        .output()
+        .map_err(|e| AppError::Archive(format!("Failed to run 7z: {}", e)))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(AppError::Archive(format!("7z extract failed: {}", stderr)));
+    }
+    Ok(())
+}
+
+/// Extract a single file from an archive using 7z.exe (much faster than full extract)
+fn extract_single_via_7z(archive_path: &str, inner_path: &str, output_dir: &Path) -> Result<()> {
+    let seven_z = get_7z_path()?;
+    std::fs::create_dir_all(output_dir)?;
+    let output = std::process::Command::new(&seven_z)
+        .args([
+            "x", "-y",
+            &format!("-o{}", output_dir.to_string_lossy()),
+            "-sccUTF-8",
+            archive_path,
+            inner_path,
+        ])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .creation_flags(0x08000000)
+        .output()
+        .map_err(|e| AppError::Archive(format!("Failed to run 7z: {}", e)))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(AppError::Archive(format!("7z single extract failed: {}", stderr)));
+    }
+    Ok(())
+}
+
 fn get_provider(path: &str) -> Result<Box<dyn ArchiveProvider + '_>> {
     let lower = path.to_lowercase();
     if lower.ends_with(".zip") || lower.ends_with(".cbz") {
@@ -344,15 +457,14 @@ pub fn get_entry_size<R: tauri::Runtime>(
     cache: &ArchiveCache,
 ) -> Result<u64> {
     let norm = inner_path
-        .replace('\\', "/")
-        .trim_start_matches('/')
-        .to_string();
+        .replace('\\', "/");
+    let norm = norm.trim_start_matches('/');
     let entries = get_archive_entries(app, archive_path, cache)?;
     entries
-        .into_iter()
+        .iter()
         .find(|e| e.name.replace('\\', "/") == norm)
         .map(|e| e.size)
-        .ok_or_else(|| AppError::NotFound(norm))
+        .ok_or_else(|| AppError::NotFound(norm.to_string()))
 }
 
 pub fn extract_single_entry(
@@ -398,11 +510,7 @@ pub fn full_extract_to_temp(archive_path: &str, temp_root: &Path) -> Result<()> 
         sevenz_rust::decompress_file(archive_path, temp_root)
             .map_err(|e| AppError::Archive(e.to_string()))?;
     } else if lower.ends_with(".rar") || lower.ends_with(".cbr") {
-        let path_buf = Path::new(archive_path).canonicalize()
-            .map_err(|e| AppError::Archive(format!("RAR file not found: {} ({})", archive_path, e)))?;
-        let rar_path = path_buf.to_string_lossy();
-        let _ = rar::Archive::extract_all(&*rar_path, &temp_root.to_string_lossy(), "")
-            .map_err(|e| AppError::Archive(e.to_string()))?;
+        extract_via_7z(archive_path, temp_root)?;
     } else {
         return Err(AppError::Unsupported(archive_path.to_string()));
     }

@@ -1,34 +1,46 @@
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FileSystemAPI } from '../services/api';
-import { Monitor, Network } from 'lucide-react';
 
 import classicFolder from '../assets/icons/classic-folder.svg?url';
 import classicArchive from '../assets/icons/classic-archive.svg?url';
 
-/** key = absPath + '@' + size でキャッシュ（main側と同等） */
 const iconCache = new Map<string, string>();
+const pendingRequests = new Map<string, Promise<string | null>>();
 
 function getCacheKey(absPath: string, size: 16 | 20): string {
   return `${absPath.toLowerCase().replace(/\//g, '\\')}@${size}`;
 }
 
+/** Logical dedup key: same extension = same icon, normal folders = same icon */
+function getLogicalKey(path: string, isDirectory: boolean): string {
+  if (!isDirectory) {
+    const ext = path.split('.').pop()?.toLowerCase() || '';
+    return `ext:${ext}`;
+  }
+  const norm = path.replace(/\\/g, '/').toLowerCase();
+  if (/^[a-z]:\/?$/.test(norm)) return `dir:${norm}`;
+  return 'dir:__default__';
+}
+
 interface FileIconProps {
-  /** 実在する絶対パス（例: C:\Users\...\Downloads） */
   path: string;
   isDirectory?: boolean;
   className?: string;
   size?: number;
   style?: React.CSSProperties;
   variant?: 'system' | 'classic';
+  /** When true, use path-based key instead of shared logical key (for special folders) */
+  uniqueIcon?: boolean;
 }
 
-export function FileIcon({
+export const FileIcon = React.memo(function FileIcon({
   path,
   isDirectory = false,
   className = '',
   size = 16,
   style = {},
   variant = 'system',
+  uniqueIcon = false,
 }: FileIconProps) {
   const iconSizeNum: 16 | 20 = size >= 20 ? 20 : 16;
   const cacheKey = path ? getCacheKey(path, iconSizeNum) : '';
@@ -37,31 +49,52 @@ export function FileIcon({
   );
 
   useEffect(() => {
-    if (!path || !FileSystemAPI.getFileIcon || variant === 'classic') return;
-    const key = getCacheKey(path, iconSizeNum);
-    const cached = iconCache.get(key);
-    if (cached) {
-      setDataUrl(cached);
+    if (!path || variant === 'classic') return;
+    const fullKey = getCacheKey(path, iconSizeNum);
+    const logicalKey = uniqueIcon ? fullKey : getLogicalKey(path, isDirectory);
+
+    // Check full path cache
+    const cached = iconCache.get(fullKey);
+    if (cached) { setDataUrl(cached); return; }
+
+    // Check logical key cache (same ext or default folder)
+    const logicalCached = iconCache.get(logicalKey);
+    if (logicalCached) {
+      iconCache.set(fullKey, logicalCached);
+      setDataUrl(logicalCached);
       return;
     }
-    let cancelled = false;
-    FileSystemAPI
-      .getFileIcon(path)
-      .then((res) => {
-        if (!cancelled && res.ok && res.data) {
-          iconCache.set(key, res.data);
-          setDataUrl(res.data);
-        }
-      })
-      .catch(() => {
-        if (!cancelled) setDataUrl(null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [path, iconSizeNum, variant]);
 
-  const iconSize = size === 20 ? 20 : 16;
+    let cancelled = false;
+
+    // Deduplicate: if same logical key is already in-flight, piggyback on it
+    let request = pendingRequests.get(logicalKey);
+    if (!request) {
+      request = FileSystemAPI
+        .getFileIcon(path, isDirectory)
+        .then((res) => {
+          if (res.ok && res.data) {
+            iconCache.set(logicalKey, res.data);
+            return res.data;
+          }
+          return null;
+        })
+        .catch(() => null)
+        .finally(() => { pendingRequests.delete(logicalKey); });
+      pendingRequests.set(logicalKey, request);
+    }
+
+    request.then((result) => {
+      if (!cancelled && result) {
+        iconCache.set(fullKey, result);
+        setDataUrl(result);
+      }
+    });
+
+    return () => { cancelled = true; };
+  }, [path, iconSizeNum, variant, isDirectory]);
+
+  const iconSize = size >= 20 ? 20 : 16;
 
   if (variant === 'classic') {
     const isArchive = !isDirectory && (
@@ -80,33 +113,6 @@ export function FileIcon({
         style={{ flexShrink: 0, ...style }}
         className={className}
       />
-    );
-  }
-
-  if (path === 'pc') {
-    return <Monitor size={iconSize} className={className} style={{ flexShrink: 0, ...style }} />;
-  }
-  if (path === 'network') {
-    return <Network size={iconSize} className={className} style={{ flexShrink: 0, ...style }} />;
-  }
-
-  if (!path) {
-    return (
-      <span
-        className={className}
-        style={{
-          width: iconSize,
-          height: iconSize,
-          flexShrink: 0,
-          display: 'inline-flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          fontSize: iconSize - 2,
-          ...style
-        }}
-      >
-        {isDirectory ? '📁' : '📄'}
-      </span>
     );
   }
 
@@ -130,14 +136,9 @@ export function FileIcon({
         width: iconSize,
         height: iconSize,
         flexShrink: 0,
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        fontSize: iconSize - 2,
+        display: 'inline-block',
         ...style
       }}
-    >
-      {isDirectory ? '📁' : '📄'}
-    </span>
+    />
   );
-}
+});

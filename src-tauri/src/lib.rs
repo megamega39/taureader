@@ -65,6 +65,7 @@ pub fn run() {
             commands::rename_file,
             commands::create_dir,
             commands::delete_file,
+            commands::get_file_icon,
             commands::log_to_terminal,
             commands::get_media_data,
             commands::has_ffmpeg,

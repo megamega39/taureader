@@ -100,7 +100,7 @@ export const useBookshelfStore = create<BookshelfState>((set, get) => ({
         });
       };
       const next = insert(dup(s.nodes), parentId);
-      return { nodes: next, expandedIds: new Set([...s.expandedIds, id]) };
+      return { nodes: next };
     });
     return id;
   },

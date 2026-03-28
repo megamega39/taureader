@@ -9,6 +9,8 @@ export interface DirectoryEntry {
   mtime?: number;
 }
 
+export type MediaType = 'image' | 'video' | 'audio';
+
 export interface HistoryEntry {
   path: AnyPath;
   name: string;

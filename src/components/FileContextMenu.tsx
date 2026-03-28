@@ -1,10 +1,11 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { confirmDialog, FileSystemAPI, SystemAPI } from '../services/api';
-import { useBookshelfStore } from '../stores/bookshelfStore';
 import { isArchivePath, normalizePath } from '../stores/viewerStore.utils';
 import { RenameOverlay } from './RenameOverlay';
 import { useTranslation } from '../i18n';
+import { useBookshelfMenu } from '../hooks/useBookshelfMenu';
+import { useMenuAccessKeys } from '../hooks/useMenuAccessKeys';
 
 export interface FileContextMenuProps {
   x: number;
@@ -30,37 +31,14 @@ export function FileContextMenu({
   onRenamed,
 }: FileContextMenuProps) {
   const { t } = useTranslation();
-  const { addCategory, addItem, getCategoriesForMenu } = useBookshelfStore();
   const [showRename, setShowRename] = useState(false);
-  const [bookshelfSubmenuOpen, setBookshelfSubmenuOpen] = useState(false);
-  const [showCreateBookshelfOverlay, setShowCreateBookshelfOverlay] = useState(false);
-  const bookshelfSubmenuTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const categories = getCategoriesForMenu();
-  const itemName = path.split(/[/\\]/).filter(Boolean).pop() || path;
   const isArchive = isArchivePath(path);
-
-  const handleAddToBookshelf = (categoryId: string | null) => {
-    addItem(categoryId, path, itemName, isArchive);
-    onClose();
-  };
-
-  const handleAddToNewBookshelf = () => {
-    setBookshelfSubmenuOpen(false);
-    setShowCreateBookshelfOverlay(true);
-  };
-
-  const onCreateBookshelfSave = (name: string) => {
-    if (!name.trim()) {
-      setShowCreateBookshelfOverlay(false);
-      onClose();
-      return;
-    }
-    const newId = addCategory(null, name.trim());
-    addItem(newId, path, itemName, isArchive);
-    setShowCreateBookshelfOverlay(false);
-    onClose();
-  };
+  const {
+    categories, bookshelfSubmenuOpen, setBookshelfSubmenuOpen,
+    showCreateBookshelfOverlay, setShowCreateBookshelfOverlay,
+    handleAddToBookshelf, handleAddToNewBookshelf, onCreateBookshelfSave,
+    scheduleCloseSubmenu, cancelBookshelfTimer,
+  } = useBookshelfMenu(path, isArchive, onClose);
   useEffect(() => {
     const h = () => onClose();
     const tid = setTimeout(() => {
@@ -157,16 +135,6 @@ export function FileContextMenu({
     },
   });
 
-  const cancelBookshelfTimer = () => {
-    if (bookshelfSubmenuTimer.current) {
-      clearTimeout(bookshelfSubmenuTimer.current);
-      bookshelfSubmenuTimer.current = null;
-    }
-  };
-  const scheduleCloseSubmenu = () => {
-    cancelBookshelfTimer();
-    bookshelfSubmenuTimer.current = setTimeout(() => setBookshelfSubmenuOpen(false), 200);
-  };
 
   const MenuItem = ({
     label,
@@ -190,6 +158,17 @@ export function FileContextMenu({
       top: Math.min(y, window.innerHeight - rect.height - 4),
     });
   }, [x, y]);
+
+  // Access keys: press the letter in parentheses to execute
+  useMenuAccessKeys({
+    'L': handleOpenInExplorer,
+    'A': handleOpenWithDefault,
+    'H': () => setBookshelfSubmenuOpen(true),
+    'V': handleCopyPath,
+    'E': parentPath ? handleCopyParentPath : undefined,
+    'M': !isVirtual ? handleRename : undefined,
+    'D': !isVirtual ? handleDelete : undefined,
+  });
 
   const menu = (
     <div

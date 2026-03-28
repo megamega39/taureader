@@ -3698,8 +3698,6 @@ dependencies = [
 [[package]]
 name = "rar"
 version = "0.4.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6724e35ac632a4514abe38d5f640bcd1f6e5411f4b8a7824e48cbf6e5cdfebbd"
 dependencies = [
  "aes",
  "cbc",

@@ -98,7 +98,7 @@ pub async fn list_directory_live(path: String) -> Result<Vec<FileInfo>> {
         if let Ok(entry) = entry {
             let path_buf = entry.path();
             let metadata = entry.metadata().ok();
-            let is_dir = path_buf.is_dir();
+            let is_dir = metadata.as_ref().map(|m| m.is_dir()).unwrap_or(false);
 
             if !is_dir && !protocol::is_supported_content(&path_buf.to_string_lossy()) {
                 continue;
@@ -117,7 +117,7 @@ pub async fn list_directory_live(path: String) -> Result<Vec<FileInfo>> {
             files.push(FileInfo {
                 path: path_buf.to_string_lossy().replace('\\', "/"),
                 name: entry.file_name().to_string_lossy().to_string(),
-                is_dir: path_buf.is_dir(),
+                is_dir,
                 size,
                 mtime,
             });
@@ -234,4 +234,52 @@ pub async fn list_folders(app: AppHandle, parent_path: String) -> Result<Vec<Fil
         folders.push(row?);
     }
     Ok(folders)
+}
+
+#[tauri::command]
+pub fn get_file_icon(app: AppHandle, path: String, is_directory: bool) -> Result<String> {
+    // Cache key: path-based for directories (each folder has unique icon),
+    // extension-based for files (same ext = same icon)
+    let cache_key = match path.as_str() {
+        "pc" | "network" => path.clone(),
+        _ if is_directory => format!("dir:{}", path.replace('\\', "/").to_lowercase()),
+        _ => {
+            let ext = path.rsplit('.').next().unwrap_or("").to_lowercase();
+            format!("ext:{}", ext)
+        }
+    };
+
+    // Check DB cache first
+    let db_state = app.state::<crate::DbState>();
+    if let Ok(conn) = db_state.0.lock() {
+        if let Some(cached) = crate::db::get_cached_icon(&conn, &cache_key) {
+            return Ok(cached);
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        let result = match path.as_str() {
+            "pc" => crate::win_shell::get_stock_icon(15)
+                .map_err(|e| crate::error::AppError::Internal(e)),
+            "network" => crate::win_shell::get_stock_icon(17)
+                .map_err(|e| crate::error::AppError::Internal(e)),
+            _ => crate::win_shell::get_file_icon(&path, is_directory)
+                .map_err(|e| crate::error::AppError::Internal(e)),
+        };
+
+        // Cache on success
+        if let Ok(ref data_url) = result {
+            if let Ok(conn) = db_state.0.lock() {
+                crate::db::set_cached_icon(&conn, &cache_key, data_url);
+            }
+        }
+
+        result
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        let _ = (path, is_directory, cache_key);
+        Err(crate::error::AppError::Internal("Not supported".to_string()))
+    }
 }

@@ -325,7 +325,6 @@ export const useTreeStore = create<TreeState>((set, get) => ({
     }
 
     const uniqueIds = Array.from(new Set(breadcrumbs));
-
     set((s) => {
       const nextExpanded = { ...s.expandedPaths };
 

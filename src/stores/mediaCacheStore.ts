@@ -44,7 +44,7 @@ export const useMediaCacheStore = create<MediaCacheState>((set, get) => ({
   pruneCache: (activePaths: Set<string>) => {
     const { imageDimensions, mediaUrlCache } = get();
     // Only prune if cache grows large
-    if (Object.keys(mediaUrlCache).length < 500) return;
+    if (Object.keys(mediaUrlCache).length < 200) return;
 
     const nextDim = { ...imageDimensions };
     const nextCache = { ...mediaUrlCache };

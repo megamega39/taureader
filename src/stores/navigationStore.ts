@@ -3,6 +3,8 @@ import { FileSystemAPI } from '../services/api';
 import { DirectoryEntry, HistoryEntry } from '../types';
 import { normalizePath, getParentPath, isArchiveOpened, ensureOpenedPath, splitArchivePath } from './viewerStore.utils';
 
+const MAX_HISTORY = 30;
+
 function stripPathPrefix(p: string): string {
   for (const prefix of ['pc-', 'special-', 'favorite-', 'network-']) {
     if (p.startsWith(prefix)) {
@@ -36,6 +38,7 @@ export interface NavigationState {
   goUp: () => void;
   refresh: () => Promise<void>;
   jumpToHistory: (index: number) => void;
+  removeEntry: (path: string) => void;
   nextFolder: () => void;
   prevFolder: () => void;
   canGoBack: () => boolean;
@@ -80,6 +83,13 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
 
   canGoBack: () => get().historyIndex > 0,
   canGoForward: () => get().historyIndex < get().history.length - 1,
+  removeEntry: (entryPath: string) => {
+    const norm = normalizePath(entryPath);
+    set((s) => ({
+      entries: s.entries.filter((e) => normalizePath(e.path) !== norm),
+    }));
+  },
+
   canGoUp: () => {
     const { currentPath } = get();
     if (!currentPath) return false;
@@ -165,6 +175,11 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
     if (pushHistory && resolvedPath !== get().currentPath) {
       const { history, historyIndex } = get();
       const newHistory = history.slice(0, historyIndex + 1);
+      // 重複排除: 同じパスの古いエントリを削除
+      const dupIdx = newHistory.findIndex(h => h.path === resolvedPath);
+      if (dupIdx >= 0) {
+        newHistory.splice(dupIdx, 1);
+      }
       let type: 'folder' | 'archive' | 'pc' | 'network' | 'other' = 'folder';
       const strNorm = resolvedPath as string;
       if (strNorm === 'pc') type = 'pc';
@@ -175,6 +190,9 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
                    strNorm === 'network' ? 'Network' :
                    (strNorm.split(/[/\\]/).pop() || strNorm).replace('!', '');
       newHistory.push({ path: resolvedPath, name, type });
+      if (newHistory.length > MAX_HISTORY) {
+        newHistory.splice(0, newHistory.length - MAX_HISTORY);
+      }
       set({ history: newHistory, historyIndex: newHistory.length - 1 });
     }
     set({ currentPath: resolvedPath, entries: [] });

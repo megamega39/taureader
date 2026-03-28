@@ -177,15 +177,17 @@ export const MediaView = memo(() => {
   }, [loadFromStorage]);
 
 
+  // Reload media only when layout-affecting settings change (not on selectedPath change,
+  // which is already handled by move() → loadMedia() in mediaStore).
+  const prevSettingsRef = useRef({ viewMode, binding, autoSpreadCover });
   useEffect(() => {
-    // Reload media when selection, media type, or layout-affecting settings change.
-    // viewMode/binding/autoSpreadCover affect which pages are visible in spread mode
-    // and must trigger loadMedia to update mediaBlobUrls order.
-    // scaleMode/autoThreshold are display-only and excluded.
-    if (mediaType === 'image' && selectedPath) {
+    const prev = prevSettingsRef.current;
+    const changed = prev.viewMode !== viewMode || prev.binding !== binding || prev.autoSpreadCover !== autoSpreadCover;
+    prevSettingsRef.current = { viewMode, binding, autoSpreadCover };
+    if (changed && mediaType === 'image' && selectedPath) {
       loadMedia(selectedPath);
     }
-  }, [selectedPath, loadMedia, mediaType, viewMode, binding, autoSpreadCover]);
+  }, [viewMode, binding, autoSpreadCover, loadMedia, mediaType, selectedPath]);
 
   const handleMediaEnded = () => {
     if (!loopEnabled && nextEntry()) goNext();

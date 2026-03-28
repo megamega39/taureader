@@ -18,9 +18,15 @@ export const NavigationBar = memo(({ setShowSettings, setShowHelp }: NavigationB
     const goForward = useNavigationStore((s) => s.goForward);
     const goUp = useNavigationStore((s) => s.goUp);
     const refresh = useNavigationStore((s) => s.refresh);
-    const canGoBack = useNavigationStore((s) => s.canGoBack);
-    const canGoForward = useNavigationStore((s) => s.canGoForward);
-    const canGoUp = useNavigationStore((s) => s.canGoUp);
+    const canGoBack = useNavigationStore((s) => s.historyIndex > 0);
+    const canGoForward = useNavigationStore((s) => s.historyIndex < s.history.length - 1);
+    const canGoUp = useNavigationStore((s) => {
+        const p = s.currentPath as string | null;
+        if (!p) return false;
+        if (p === 'pc' || p === 'network') return false;
+        if (p.includes('!')) return true;
+        return p.split(/[/\\]/).filter(Boolean).length > 1;
+    });
 
     const { fileListViewMode, setFileListViewMode, showHoverPreview, toggleHoverPreview, showBookshelfPanel, toggleBookshelfPanel } = useLayoutStore(
         useShallow((s) => ({
@@ -45,7 +51,7 @@ export const NavigationBar = memo(({ setShowSettings, setShowHelp }: NavigationB
                     <button
                         className={styles.navBtn}
                         onClick={goBack}
-                        disabled={!canGoBack()}
+                        disabled={!canGoBack}
                         title={`${t('navigation.back')} (Alt+←)`}
                     >
                         <ArrowLeft size={24} />
@@ -64,7 +70,7 @@ export const NavigationBar = memo(({ setShowSettings, setShowHelp }: NavigationB
                     <button
                         className={styles.navBtn}
                         onClick={goForward}
-                        disabled={!canGoForward()}
+                        disabled={!canGoForward}
                         title={`${t('navigation.forward')} (Alt+→)`}
                     >
                         <ArrowRight size={24} />
@@ -81,7 +87,7 @@ export const NavigationBar = memo(({ setShowSettings, setShowHelp }: NavigationB
                 <button
                     className={styles.navBtn}
                     onClick={goUp}
-                    disabled={!canGoUp()}
+                    disabled={!canGoUp}
                     title={`${t('navigation.up')} (Alt+↑)`}
                 >
                     <CornerLeftUp size={24} />
@@ -161,12 +167,14 @@ export const NavigationBar = memo(({ setShowSettings, setShowHelp }: NavigationB
 
             {backMenuOpen && (
                 <HistoryDropdown
+                    direction="back"
                     onClose={() => setBackMenuOpen(false)}
                     anchorRect={backBtnRef.current?.getBoundingClientRect() || null}
                 />
             )}
             {forwardMenuOpen && (
                 <HistoryDropdown
+                    direction="forward"
                     onClose={() => setForwardMenuOpen(false)}
                     anchorRect={forwardBtnRef.current?.getBoundingClientRect() || null}
                 />

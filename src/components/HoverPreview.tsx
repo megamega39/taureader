@@ -37,7 +37,7 @@ export function HoverPreview() {
       active = false;
       clearTimeout(timer);
     };
-  }, [hoveredPath]);
+  }, [hoveredPath, hoverPreviewSize, showHoverPreview]);
 
   if (!hoveredPath || !hoveredPosition || !isVisible || !thumbUrl) {
     return null;

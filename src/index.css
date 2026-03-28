@@ -306,7 +306,7 @@ body,
 .tree-item-line-horizontal {
   position: absolute;
   left: -12px;
-  top: 9px;
+  top: 10px;
   width: 12px;
   height: 1px;
   border-top: 1px dotted #808080;
@@ -323,17 +323,16 @@ body,
 }
 
 .tree-name:hover {
-  background: #e8f4ff;
+  background: #e8f0f8;
 }
 
 .tree-name.selected {
-  background: var(--bg-selection, #0078d4);
-  color: var(--text-selection, #fff);
-  font-weight: bold;
+  background: #316ac5;
+  color: #fff !important;
 }
 
 .tree-name.active-archive {
-  background: #e1f5fe;
+  background: #d6eaf8;
 }
 
 /* Context Menu - Leeyes / Windows classic style */
@@ -911,7 +910,7 @@ body,
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 10001;
+  z-index: 10003;
 }
 
 .shortcut-recording-modal {

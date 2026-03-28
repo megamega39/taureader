@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useTranslation } from '../i18n';
 
 interface RenameOverlayProps {
   initialValue: string;
@@ -8,9 +9,11 @@ interface RenameOverlayProps {
   title?: string;
 }
 
-export function RenameOverlay({ initialValue, onSave, onCancel, title = '名前の変更' }: RenameOverlayProps) {
+export function RenameOverlay({ initialValue, onSave, onCancel, title }: RenameOverlayProps) {
+  const { t } = useTranslation();
   const [value, setValue] = useState(initialValue);
   const inputRef = useRef<HTMLInputElement>(null);
+  const displayTitle = title ?? t('common.renameTitle');
 
   useEffect(() => {
     if (inputRef.current) {
@@ -39,7 +42,7 @@ export function RenameOverlay({ initialValue, onSave, onCancel, title = '名前�
   return createPortal(
     <div className="rename-overlay-backdrop" onClick={onCancel}>
       <div className="rename-overlay-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="rename-overlay-title">{title}</div>
+        <div className="rename-overlay-title">{displayTitle}</div>
         <input
           ref={inputRef}
           type="text"
@@ -50,14 +53,14 @@ export function RenameOverlay({ initialValue, onSave, onCancel, title = '名前�
         />
         <div className="rename-overlay-footer">
           <button className="rename-overlay-btn rename-overlay-btn--cancel" onClick={onCancel}>
-            キャンセル
+            {t('common.cancel')}
           </button>
-          <button 
-            className="rename-overlay-btn rename-overlay-btn--save" 
+          <button
+            className="rename-overlay-btn rename-overlay-btn--save"
             onClick={() => onSave(value.trim())}
             disabled={!value.trim() || value.trim() === initialValue}
           >
-            保存
+            {t('common.save')}
           </button>
         </div>
       </div>

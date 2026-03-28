@@ -30,11 +30,11 @@ impl ArchiveCache {
             sevenz_order: Mutex::new(VecDeque::new()),
             data_cache: Mutex::new(HashMap::new()),
             data_order: Mutex::new(VecDeque::new()),
-            max_data_cache: 10,
+            max_data_cache: 50,
             temp_dir: Mutex::new(None),
             extraction_cache: Mutex::new(HashMap::new()),
             extraction_order: Mutex::new(VecDeque::new()),
-            max_extraction_cache: 8,
+            max_extraction_cache: 20,
         }
     }
 

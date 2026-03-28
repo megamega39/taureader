@@ -7,7 +7,7 @@ export type FileListColumnId = 'name' | 'size' | 'type' | 'mtime';
 export type FileListViewMode = 'list' | 'grid';
 
 const ZOOM_MIN = 0.25;   // 25%
-const ZOOM_MAX = 3;     // 300%
+const ZOOM_MAX = 5;     // 500%
 
 interface LayoutState {
   leftPaneWidth: number;

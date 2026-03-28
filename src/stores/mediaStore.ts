@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { DirectoryEntry } from '../types';
+import { DirectoryEntry, MediaType } from '../types';
 import { normalizePath, getSortedEntries, VIDEO_EXT, AUDIO_EXT } from './viewerStore.utils';
 import { AnyPath } from '../types/paths';
 import { useAppStore } from './appStore';
@@ -8,6 +8,7 @@ import { useSettingsStore } from './settingsStore';
 import { useLayoutStore } from './layoutStore';
 import { getVisibleEntries as calcVisibleEntries } from './layoutCalculator';
 import { MediaLoader } from './mediaLoader';
+import { MediaAPI } from '../services/api';
 import { useMediaCacheStore } from './mediaCacheStore';
 import { PrefetchService } from '../services/PrefetchService';
 
@@ -18,7 +19,7 @@ export interface MediaState {
   selectedPathsSet: Set<string>; // For O(1) lookups in render loop
   mediaBlobUrl: string | null;
   mediaBlobUrls: string[];
-  mediaType: 'image' | 'video' | 'audio' | null;
+  mediaType: MediaType | null;
   lastLoadId: number;
 
   setImageEntries: (entries: DirectoryEntry[]) => void;
@@ -26,7 +27,7 @@ export interface MediaState {
   setSelectedPaths: (paths: (AnyPath | string)[]) => void;
   setMediaBlobUrl: (url: string | null) => void;
   setMediaBlobUrls: (urls: string[]) => void;
-  setMediaType: (t: 'image' | 'video' | 'audio' | null) => void;
+  setMediaType: (t: MediaType | null) => void;
   loadMedia: (path: AnyPath | string) => Promise<void>;
   move: (delta: number) => void;
   goPrev: () => void;
@@ -113,12 +114,13 @@ export const useMediaStore = create<MediaState>((set, get) => ({
 
     const currentId = get().lastLoadId + 1;
     set({ lastLoadId: currentId });
+    const isCurrent = () => get().lastLoadId === currentId;
 
     const ext = path.slice(path.lastIndexOf('.')).toLowerCase();
     const isVideo = VIDEO_EXT.includes(ext);
     const isAudio = AUDIO_EXT.includes(ext);
     const isImage = !isVideo && !isAudio;
-    const nextMediaType = isVideo ? 'video' : (isAudio ? 'audio' : 'image');
+    const nextMediaType: MediaType = isVideo ? 'video' : (isAudio ? 'audio' : 'image');
 
     const prevMediaType = get().mediaType;
     const oldUrl = get().mediaBlobUrl;
@@ -126,14 +128,11 @@ export const useMediaStore = create<MediaState>((set, get) => ({
 
     appStore.setError(null);
 
-    // Speed optimization: Only clear media if explicitly changing types or if it's a new video/audio
-    // This prevents the "blank flash" and redundant cleanup latency for rapid switching
     if (nextMediaType !== prevMediaType || isVideo || isAudio) {
       set({
         mediaType: nextMediaType,
         mediaBlobUrl: null,
         mediaBlobUrls: [],
-        // Keep selectedPaths for images, but clear for video/audio to avoid mixed state
         selectedPaths: isImage ? get().selectedPaths : [path as AnyPath],
         selectedPathsSet: isImage ? get().selectedPathsSet : new Set([path])
       });
@@ -142,105 +141,18 @@ export const useMediaStore = create<MediaState>((set, get) => ({
     appStore.setLoading((isVideo || isAudio) && useSettingsStore.getState().autoPlay);
 
     try {
-      const { MediaAPI } = await import('../services/api');
-
       if (isVideo || isAudio) {
-        const res = await MediaAPI.getMediaUrl(path as string, true);
-
-        if (get().lastLoadId !== currentId) {
-          if (res.ok && res.data?.startsWith('media://')) {
-            MediaAPI.releaseMediaUrl(res.data);
-          }
-          return;
-        }
-
-        if (!res.ok) {
-          appStore.setLoading(false);
-          appStore.setError(res.error);
-          return;
-        }
-
-        const url = res.data;
-        if (oldUrl && oldUrl.startsWith('media://')) {
-          MediaAPI.releaseMediaUrl(oldUrl);
-        }
-        if (oldUrls.length > 0) {
-          oldUrls.filter(u => u.startsWith('media://')).forEach(u => MediaAPI.releaseMediaUrl(u));
-        }
-
-        set({ mediaBlobUrl: url, mediaBlobUrls: [], mediaType: nextMediaType });
-        appStore.setLoading(false);
+        await loadVideoOrAudio(path, nextMediaType, oldUrl, oldUrls, isCurrent, appStore);
       } else {
-        const visible = get().getVisibleEntries();
-        const visiblePaths = visible.map(e => e.path);
-
-        // Instant update from cache if available
-        const cachedUrls = visiblePaths.map(p => cacheStore.getMediaUrl(p)).filter(Boolean) as string[];
-        if (cachedUrls.length > 0 && cachedUrls.length === visiblePaths.length) {
-          if (get().lastLoadId === currentId) {
-            const currentPaths = get().selectedPaths;
-            const needsSync = currentPaths.length <= 1 || !currentPaths.includes(path);
-            const nextPaths = (needsSync ? visiblePaths : currentPaths) as AnyPath[];
-            set({
-              mediaBlobUrl: cachedUrls[0],
-              mediaBlobUrls: cachedUrls,
-              mediaType: 'image',
-              selectedPaths: nextPaths,
-              selectedPathsSet: new Set(nextPaths.map(p => normalizePath(p))),
-            });
-          }
-        }
-
-        const res = await MediaAPI.getMediaUrls(visiblePaths as string[], true);
-        if (get().lastLoadId !== currentId) return;
-
-        if (!res.ok) {
-          appStore.setError(res.error);
-          return;
-        }
-        const urls = res.data;
-
-        // Update cache
-        urls.forEach((url, i) => { if (url) cacheStore.setMediaUrl(visiblePaths[i], url); });
-
-        // Wait for decode for all visible images (essential for smooth spread-view transitions)
-        if (urls.length > 0) {
-          await Promise.all(urls.map(url => MediaLoader.decodeImage(url)));
-        }
-
-        if (get().lastLoadId !== currentId) return;
-
-        // No need to revoke for protocol URLs
-
-        const currentPaths = get().selectedPaths;
-        const visiblePathsStr = JSON.stringify(visiblePaths);
-        const currentPathsStr = JSON.stringify(currentPaths);
-        const needsSync = visiblePathsStr !== currentPathsStr || !currentPaths.includes(path as AnyPath);
-
-        const nextPaths = (needsSync ? visiblePaths : currentPaths) as AnyPath[];
-        set({
-          mediaBlobUrl: urls[0] ?? null,
-          mediaBlobUrls: urls,
-          mediaType: 'image',
-          selectedPaths: nextPaths,
-          selectedPathsSet: new Set(nextPaths.map(p => normalizePath(p))),
-        });
-
-        urls.forEach((url: string, i: number) => cacheStore.ensureImageDimension(visiblePaths[i], url));
+        await loadImages(path, cacheStore, isCurrent, appStore);
       }
 
-      // Preloading logic (delegated to PrefetchService)
-      const allEntries = isVideo || isAudio ? navStore.entries : get().imageEntries;
+      // Preloading
+      const allEntries = isImage ? get().imageEntries : navStore.entries;
       const pagesPerView = isImage ? get().getPagesPerView() : 1;
-      PrefetchService.startPrefetch(
-        path as string,
-        allEntries as any[],
-        pagesPerView,
-        () => get().lastLoadId !== currentId
-      );
-
+      PrefetchService.startPrefetch(path as string, allEntries as any[], pagesPerView, () => !isCurrent());
     } catch (err) {
-      if (get().lastLoadId === currentId) {
+      if (isCurrent()) {
         appStore.setLoading(false);
         appStore.setError(err instanceof Error ? err.message : String(err));
         set({ mediaType: null, mediaBlobUrl: null, mediaBlobUrls: [] });
@@ -364,3 +276,90 @@ useSettingsStore.subscribe((state, prevState) => {
     }
   }
 });
+
+// --- Helper functions for loadMedia ---
+
+async function loadVideoOrAudio(
+  path: string,
+  mediaType: MediaType,
+  oldUrl: string | null,
+  oldUrls: string[],
+  isCurrent: () => boolean,
+  appStore: ReturnType<typeof useAppStore.getState>,
+) {
+  const res = await MediaAPI.getMediaUrl(path, true);
+
+  if (!isCurrent()) {
+    if (res.ok && res.data?.startsWith('media://')) MediaAPI.releaseMediaUrl(res.data);
+    return;
+  }
+  if (!res.ok) {
+    appStore.setLoading(false);
+    appStore.setError(res.error);
+    return;
+  }
+
+  if (oldUrl?.startsWith('media://')) MediaAPI.releaseMediaUrl(oldUrl);
+  oldUrls.filter(u => u.startsWith('media://')).forEach(u => MediaAPI.releaseMediaUrl(u));
+
+  useMediaStore.setState({ mediaBlobUrl: res.data, mediaBlobUrls: [], mediaType });
+  appStore.setLoading(false);
+}
+
+async function loadImages(
+  path: string,
+  cacheStore: ReturnType<typeof useMediaCacheStore.getState>,
+  isCurrent: () => boolean,
+  appStore: ReturnType<typeof useAppStore.getState>,
+) {
+  const store = useMediaStore.getState();
+  // Use already-calculated selectedPaths from setSelectedPath() to avoid redundant calcVisibleEntries()
+  const visiblePaths = store.selectedPaths as string[];
+
+  // Instant update from cache if available
+  const cachedUrls = visiblePaths.map(p => cacheStore.getMediaUrl(p)).filter(Boolean) as string[];
+  if (cachedUrls.length > 0 && cachedUrls.length === visiblePaths.length && isCurrent()) {
+    const currentPaths = store.selectedPaths;
+    const needsSync = currentPaths.length <= 1 || !currentPaths.includes(path as AnyPath);
+    const nextPaths = (needsSync ? visiblePaths : currentPaths) as AnyPath[];
+    useMediaStore.setState({
+      mediaBlobUrl: cachedUrls[0],
+      mediaBlobUrls: cachedUrls,
+      mediaType: 'image',
+      selectedPaths: nextPaths,
+      selectedPathsSet: new Set(nextPaths.map(p => normalizePath(p))),
+    });
+  }
+
+  const res = await MediaAPI.getMediaUrls(visiblePaths as string[], true);
+  if (!isCurrent()) return;
+
+  if (!res.ok) {
+    appStore.setError(res.error);
+    return;
+  }
+  const urls = res.data;
+
+  urls.forEach((url, i) => { if (url) cacheStore.setMediaUrl(visiblePaths[i], url); });
+
+  if (urls.length > 0) {
+    await Promise.all(urls.map(url => MediaLoader.decodeImage(url)));
+  }
+  if (!isCurrent()) return;
+
+  const currentPaths = useMediaStore.getState().selectedPaths;
+  const needsSync = visiblePaths.length !== currentPaths.length
+    || visiblePaths.some((p, i) => p !== currentPaths[i])
+    || !currentPaths.includes(path as AnyPath);
+  const nextPaths = (needsSync ? visiblePaths : currentPaths) as AnyPath[];
+
+  useMediaStore.setState({
+    mediaBlobUrl: urls[0] ?? null,
+    mediaBlobUrls: urls,
+    mediaType: 'image',
+    selectedPaths: nextPaths,
+    selectedPathsSet: new Set(nextPaths.map(p => normalizePath(p))),
+  });
+
+  urls.forEach((url: string, i: number) => cacheStore.ensureImageDimension(visiblePaths[i], url));
+}

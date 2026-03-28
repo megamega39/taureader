@@ -104,7 +104,7 @@ pub async fn get_thumbnail<R: Runtime>(
 
     let mut dst_image = fr::Image::new(dst_width, dst_height, fr::PixelType::U8x4);
 
-    let mut resizer = fr::Resizer::new(fr::ResizeAlg::Convolution(fr::FilterType::Lanczos3));
+    let mut resizer = fr::Resizer::new(fr::ResizeAlg::Convolution(fr::FilterType::Bilinear));
     resizer
         .resize(&src_image.view(), &mut dst_image.view_mut())
         .map_err(|e| AppError::Internal(e.to_string()))?;
@@ -121,8 +121,10 @@ pub async fn get_thumbnail<R: Runtime>(
         .map_err(|e| AppError::Internal(e.to_string()))?;
     let thumb_data = out.into_inner();
 
-    // Persist to cache folder (ignore errors here, just proceed)
-    let _ = std::fs::write(thumb_path, &thumb_data);
+    // Persist to cache folder (log errors but continue)
+    if let Err(e) = std::fs::write(&thumb_path, &thumb_data) {
+        eprintln!("[Thumbnails] Failed to cache thumbnail {:?}: {}", thumb_path, e);
+    }
 
     Ok(thumb_data)
 }

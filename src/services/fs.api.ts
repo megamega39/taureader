@@ -40,7 +40,7 @@ export const FileSystemAPI = {
       ),
     };
   },
-  getFileIcon: async (_absPath: string): Promise<Result<string>> => ({ ok: true, data: '' }),
+  getFileIcon: (absPath: string, isDirectory = false) => callTauri<string>('get_file_icon', { path: absPath, isDirectory }),
   createFolder: (parentPath: string, name: string) => callTauri<void>('create_dir', { path: `${parentPath}/${name}` }),
   renameFolder: (path: string, newName: string) => callTauri<void>('rename_file', { path, newName }),
   renameFile: (path: string, newName: string) => callTauri<void>('rename_file', { path, newName }),

@@ -33,6 +33,7 @@ export const StatusBar = memo(() => {
   const imageDimensions = useMediaCacheStore((s) => s.imageDimensions);
 
   const entries = useNavigationStore((s) => s.entries);
+  const imageEntries = useMediaStore((s) => s.imageEntries);
 
   const error = useAppStore((s) => s.error);
 
@@ -42,6 +43,9 @@ export const StatusBar = memo(() => {
   const entry = selectedEntry();
   const { pos, total } = getSelectedPosition();
   const dims = selectedPath ? imageDimensions[selectedPath] : null;
+  const totalFiles = entries.length;
+  const totalFolders = entries.filter(e => e.isDirectory).length;
+  const totalMediaFiles = imageEntries.length;
 
   // Calculate multi-selection stats
   const selectionStats = useMemo(() => {
@@ -97,7 +101,12 @@ export const StatusBar = memo(() => {
       </div>
 
       <div className={`${styles.section} ${styles.pos}`}>
-        {pos} / {total}
+        {totalFiles > 0 && (
+          <span className={styles.fileCount}>
+            {totalFolders > 0 ? `${totalFolders}F ` : ''}{totalMediaFiles}枚
+          </span>
+        )}
+        {' '}{pos} / {total}
       </div>
     </div>
   );

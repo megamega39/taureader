@@ -275,7 +275,7 @@ export const BookshelfPanel = memo(function BookshelfPanel() {
             </div>
             <span className="tree-expand empty" style={{ marginRight: 6 }}> </span>
             <div className="tree-item-content" onClick={(e) => editingId === node.id && e.stopPropagation()}>
-              <FileIcon path={node.path} isDirectory={!node.isArchive} size={18} style={{ marginRight: 6 }} variant="classic" />
+              <FileIcon path={node.path} isDirectory={!node.isArchive} size={18} style={{ marginRight: 6 }} variant="system" />
               {editingId === node.id ? (
                 <input
                   autoFocus

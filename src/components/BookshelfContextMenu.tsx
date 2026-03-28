@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBookshelfStore, type BookshelfNode } from '../stores/bookshelfStore';
 import { confirmDialog, SystemAPI } from '../services/api';
@@ -100,10 +100,23 @@ export function BookshelfContextMenu({ x, y, node, onRename, onClose }: Bookshel
     onClose();
   };
 
+  const menuRef = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ left: x, top: y });
+  useLayoutEffect(() => {
+    const el = menuRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    setPos({
+      left: Math.min(x, window.innerWidth - rect.width - 4),
+      top: Math.min(y, window.innerHeight - rect.height - 4),
+    });
+  }, [x, y]);
+
   return createPortal(
     <div
+      ref={menuRef}
       className="folder-context-menu"
-      style={{ left: x, top: y }}
+      style={{ left: pos.left, top: pos.top }}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
     >

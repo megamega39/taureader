@@ -1,14 +1,15 @@
-import { Check, Folder, FileArchive, Monitor, File } from 'lucide-react';
+import { Folder, FileArchive, Monitor, File } from 'lucide-react';
 import { useNavigationStore } from '../stores/navigationStore';
 import { useEffect, useRef, useState, useLayoutEffect } from 'react';
 import { useTranslation } from '../i18n';
 
 interface HistoryDropdownProps {
+    direction: 'back' | 'forward';
     onClose: () => void;
     anchorRect: DOMRect | null;
 }
 
-export function HistoryDropdown({ onClose, anchorRect }: HistoryDropdownProps) {
+export function HistoryDropdown({ direction, onClose, anchorRect }: HistoryDropdownProps) {
     const { t } = useTranslation();
     const history = useNavigationStore((s) => s.history);
     const historyIndex = useNavigationStore((s) => s.historyIndex);
@@ -68,21 +69,31 @@ export function HistoryDropdown({ onClose, anchorRect }: HistoryDropdownProps) {
         }
     };
 
+    // back: show entries before current position (most recent first)
+    // forward: show entries after current position
+    const filtered = direction === 'back'
+        ? history.slice(0, historyIndex).map((entry, i) => ({ entry, originalIndex: i })).reverse()
+        : history.slice(historyIndex + 1).map((entry, i) => ({ entry, originalIndex: historyIndex + 1 + i }));
+
     return (
         <div className="history-dropdown" style={style} ref={dropdownRef}>
             <div className="history-list">
-                {history.map((entry, idx) => (
+                {filtered.length === 0 && (
+                    <div className="history-item" style={{ opacity: 0.5, pointerEvents: 'none' }}>
+                        <div className="history-item-check" />
+                        <div className="history-item-name">{t('navigation.noHistory')}</div>
+                    </div>
+                )}
+                {filtered.map(({ entry, originalIndex }) => (
                     <div
-                        key={`${entry.path}-${idx}`}
-                        className={`history-item ${idx === historyIndex ? 'current' : ''}`}
+                        key={`${entry.path}-${originalIndex}`}
+                        className="history-item"
                         onClick={() => {
-                            jumpToHistory(idx);
+                            jumpToHistory(originalIndex);
                             onClose();
                         }}
                     >
-                        <div className="history-item-check">
-                            {idx === historyIndex && <Check size={14} />}
-                        </div>
+                        <div className="history-item-check" />
                         <div className="history-item-type">
                             {getIcon(entry.type)}
                             <span className="type-label">{getTypeText(entry.type)}</span>

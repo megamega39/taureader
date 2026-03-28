@@ -5,8 +5,9 @@ pub fn init_db<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<Connection
     let app_dir = app
         .path()
         .app_data_dir()
-        .expect("Failed to get app data dir");
-    std::fs::create_dir_all(&app_dir).expect("Failed to create app data dir");
+        .map_err(|_| rusqlite::Error::InvalidPath("Failed to get app data dir".into()))?;
+    std::fs::create_dir_all(&app_dir)
+        .map_err(|e| rusqlite::Error::InvalidPath(format!("Failed to create app data dir: {}", e).into()))?;
 
     let db_path = app_dir.join("taureader.db");
     let conn = Connection::open(db_path)?;
@@ -62,6 +63,14 @@ pub fn init_db<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<Connection
         [],
     );
 
+    conn.execute(
+        "CREATE TABLE IF NOT EXISTS icon_cache (
+            key TEXT PRIMARY KEY,
+            data_url TEXT NOT NULL
+        )",
+        [],
+    )?;
+
     Ok(conn)
 }
 
@@ -83,6 +92,14 @@ fn prune_history_if_needed(conn: &Connection, max_entries: usize) -> Result<()> 
 /// 履歴追加時に呼び、LRU で上限を維持する。
 pub fn prune_history(conn: &Connection) -> Result<()> {
     prune_history_if_needed(conn, HISTORY_MAX_ENTRIES)
+}
+
+pub fn get_cached_icon(conn: &Connection, key: &str) -> Option<String> {
+    conn.query_row("SELECT data_url FROM icon_cache WHERE key = ?", [key], |r| r.get(0)).ok()
+}
+
+pub fn set_cached_icon(conn: &Connection, key: &str, data_url: &str) {
+    let _ = conn.execute("INSERT OR REPLACE INTO icon_cache (key, data_url) VALUES (?, ?)", [key, data_url]);
 }
 
 pub fn get_cached_archive_entries(conn: &Connection, path: &str) -> Result<Option<(String, i64)>> {

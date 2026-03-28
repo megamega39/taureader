@@ -1,14 +1,6 @@
 import { open as openDialog, ask as askDialog } from '@tauri-apps/plugin-dialog';
 import { openPath, revealItemInDir } from '@tauri-apps/plugin-opener';
-import { isArchiveOpened, resolveArchivePath } from '../stores/viewerStore.utils';
-
-function getParentDir(path: string): string | null {
-  const normalized = path.replace(/\\/g, '/').replace(/\/+$/, '');
-  const idx = normalized.lastIndexOf('/');
-  if (idx <= 0) return null;
-  const parent = normalized.slice(0, idx);
-  return parent || null;
-}
+import { isArchiveOpened, isArchivePath, resolveArchivePath } from '../stores/viewerStore.utils';
 
 /** 確認ダイアログ（Tauri ネイティブ。WebView では window.confirm が動かないため使用） */
 export async function confirmDialog(message: string, options?: { okLabel?: string; cancelLabel?: string; title?: string }): Promise<boolean> {
@@ -33,10 +25,13 @@ export const SystemAPI = {
         return;
       }
       if (isDirectory) {
-        await openPath(path);
+        if (isArchivePath(path)) {
+          await revealItemInDir(path);
+        } else {
+          await openPath(path);
+        }
       } else {
-        const parent = getParentDir(path);
-        if (parent) await openPath(parent);
+        await revealItemInDir(path);
       }
     } catch (e) {
       console.error('[SystemAPI] openInExplorer:', e);

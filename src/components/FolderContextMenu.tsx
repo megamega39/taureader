@@ -1,10 +1,12 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { useBookshelfStore } from '../stores/bookshelfStore';
-import { normalizePath } from '../stores/viewerStore.utils';
+import { useFavoriteStore } from '../stores/favoriteStore';
+import { normalizePath, isArchivePath } from '../stores/viewerStore.utils';
 import { confirmDialog, FileSystemAPI, SystemAPI } from '../services/api';
 import { RenameOverlay } from './RenameOverlay';
 import { useTranslation } from '../i18n';
+import { useBookshelfMenu } from '../hooks/useBookshelfMenu';
+import { useMenuAccessKeys } from '../hooks/useMenuAccessKeys';
 
 export interface FolderContextMenuProps {
   x: number;
@@ -14,6 +16,8 @@ export interface FolderContextMenuProps {
   isVirtual: boolean;
   /** 削除・名前変更を非表示にする（ドライブ、PC、特殊フォルダ用） */
   hideDelete?: boolean;
+  /** フォルダ作成を非表示にする（書庫ファイル用） */
+  hideCreateFolder?: boolean;
   onRequestRename?: () => void;
   onClose: () => void;
 }
@@ -25,12 +29,16 @@ export function FolderContextMenu({
   parentPath,
   isVirtual,
   hideDelete = false,
+  hideCreateFolder = false,
   onRequestRename,
   onClose,
 }: FolderContextMenuProps) {
   const { t } = useTranslation();
   const [showRename, setShowRename] = useState(false);
   const [showCreateFolderOverlay, setShowCreateFolderOverlay] = useState(false);
+  const { addFavorite, removeFavorite, isFavorite } = useFavoriteStore();
+  const isFav = isFavorite(path);
+  const folderName = path.split(/[/\\]/).filter(Boolean).pop() || path;
 
   useEffect(() => {
     const h = () => onClose();
@@ -47,38 +55,22 @@ export function FolderContextMenu({
     };
   }, [onClose]);
 
-  const { addCategory, addItem, getCategoriesForMenu } = useBookshelfStore();
-  const [bookshelfSubmenuOpen, setBookshelfSubmenuOpen] = useState(false);
-  const [showCreateBookshelfOverlay, setShowCreateBookshelfOverlay] = useState(false);
-  const bookshelfSubmenuTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const isArchive = isArchivePath(path);
 
-  const categories = getCategoriesForMenu();
-  const itemName = path.split(/[/\\]/).filter(Boolean).pop() || path;
-
-  const handleAddToBookshelf = (categoryId: string | null) => {
-    addItem(categoryId, path, itemName, false);
-    onClose();
-  };
-
-  const handleAddToNewBookshelf = () => {
-    setBookshelfSubmenuOpen(false);
-    setShowCreateBookshelfOverlay(true);
-  };
-
-  const onCreateBookshelfSave = (name: string) => {
-    if (!name.trim()) {
-      setShowCreateBookshelfOverlay(false);
-      onClose();
-      return;
-    }
-    const newId = addCategory(null, name.trim());
-    addItem(newId, path, itemName, false);
-    setShowCreateBookshelfOverlay(false);
-    onClose();
-  };
+  const {
+    categories, bookshelfSubmenuOpen, setBookshelfSubmenuOpen,
+    showCreateBookshelfOverlay, setShowCreateBookshelfOverlay,
+    handleAddToBookshelf, handleAddAsCategory, handleAddToNewBookshelf, onCreateBookshelfSave,
+    scheduleCloseSubmenu, cancelBookshelfTimer,
+  } = useBookshelfMenu(path, isArchive, onClose);
 
   const handleOpenInExplorer = () => {
     SystemAPI.openInExplorer(path, true);
+    onClose();
+  };
+
+  const handleOpenWithDefault = () => {
+    SystemAPI.openWithDefaultApp(path);
     onClose();
   };
 
@@ -94,7 +86,8 @@ export function FolderContextMenu({
 
 
   const handleCreateFolder = () => {
-    setShowCreateFolderOverlay(true);
+    window.dispatchEvent(new CustomEvent('start-create-folder'));
+    onClose();
   };
 
   const onCreateFolderSave = async (name: string) => {
@@ -160,8 +153,6 @@ export function FolderContextMenu({
     onClose();
   };
 
-  if (isVirtual) return null;
-
   const menuItemProps = (handler: () => void) => ({
     onMouseDown: (e: React.MouseEvent) => {
       e.preventDefault();
@@ -185,16 +176,6 @@ export function FolderContextMenu({
     </div>
   );
 
-  const cancelBookshelfTimer = () => {
-    if (bookshelfSubmenuTimer.current) {
-      clearTimeout(bookshelfSubmenuTimer.current);
-      bookshelfSubmenuTimer.current = null;
-    }
-  };
-  const scheduleCloseSubmenu = () => {
-    cancelBookshelfTimer();
-    bookshelfSubmenuTimer.current = setTimeout(() => setBookshelfSubmenuOpen(false), 200);
-  };
 
   const menuRef = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ left: x, top: y });
@@ -208,6 +189,18 @@ export function FolderContextMenu({
     });
   }, [x, y]);
 
+  useMenuAccessKeys({
+    'L': handleOpenInExplorer,
+    'A': isArchive ? handleOpenWithDefault : undefined,
+    'F': () => { if (isFav) removeFavorite(path); else addFavorite(path, folderName); onClose(); },
+    'H': () => setBookshelfSubmenuOpen(true),
+    'V': handleCopyPath,
+    'E': parentPath ? handleCopyParentPath : undefined,
+    'C': (!hideCreateFolder && !isVirtual) ? handleCreateFolder : undefined,
+    'M': !hideDelete ? handleRename : undefined,
+    'D': !hideDelete ? handleDelete : undefined,
+  });
+
   const menu = (
     <div
       ref={menuRef}
@@ -217,6 +210,11 @@ export function FolderContextMenu({
       onClick={(e) => e.stopPropagation()}
     >
       <MenuItem label={t('contextMenu.openInExplorer')} onClick={handleOpenInExplorer} />
+      {isArchive && <MenuItem label={t('contextMenu.openWithDefault')} onClick={handleOpenWithDefault} />}
+      <MenuItem
+        label={isFav ? t('contextMenu.removeFavorite') : t('contextMenu.addFavorite')}
+        onClick={() => { if (isFav) removeFavorite(path); else addFavorite(path, folderName); onClose(); }}
+      />
       <div className="folder-context-menu-sep" />
       <div
         className="folder-context-menu-item-with-sub-wrapper"
@@ -248,6 +246,12 @@ export function FolderContextMenu({
           {categories.length > 0 && <div className="folder-context-menu-sep" />}
           <div
             className="folder-context-menu-item"
+            {...menuItemProps(handleAddAsCategory)}
+          >
+            <span className="folder-context-menu-item-label">{t('bookshelf.addAsCategory')}</span>
+          </div>
+          <div
+            className="folder-context-menu-item"
             {...menuItemProps(handleAddToNewBookshelf)}
           >
             <span className="folder-context-menu-item-label">{t('bookshelf.createNewCategory')}</span>
@@ -259,7 +263,7 @@ export function FolderContextMenu({
       <MenuItem label={t('contextMenu.copyPath')} onClick={handleCopyPath} />
       {parentPath && <MenuItem label={t('contextMenu.copyParentPath')} onClick={handleCopyParentPath} />}
       <div className="folder-context-menu-sep" />
-      <MenuItem label={t('contextMenu.createFolder')} onClick={handleCreateFolder} />
+      {!hideCreateFolder && !isVirtual && <MenuItem label={t('contextMenu.createFolder')} onClick={handleCreateFolder} />}
       {!hideDelete && <MenuItem label={t('contextMenu.rename')} onClick={handleRename} />}
       {!hideDelete && (
         <MenuItem label={t('contextMenu.delete')} shortcut={t('contextMenu.deleteShortcut')} onClick={handleDelete} />
