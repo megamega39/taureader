@@ -57,6 +57,8 @@ export const useMediaStore = create<MediaState>((set, get) => ({
   lastLoadId: 0,
 
   setImageEntries: (entries: DirectoryEntry[]) => {
+    PrefetchService.cancelPrefetch();
+
     const sorted = getSortedEntries(entries);
     const firstPath = sorted.length > 0 ? sorted[0].path : null;
     const visible = calcVisibleEntries(
@@ -74,6 +76,11 @@ export const useMediaStore = create<MediaState>((set, get) => ({
       selectedPaths: vPaths,
       selectedPathsSet: new Set(vPaths.map(p => normalizePath(p))),
     });
+
+    // Start full prefetch for all pages (cancelled on next archive switch)
+    if (sorted.length > 0) {
+      PrefetchService.startFullPrefetch(sorted, 0);
+    }
 
     // Prune cache based on new folder entries
     const paths = new Set(sorted.map(e => e.path));
@@ -338,7 +345,7 @@ async function loadImages(
     return;
   }
 
-  // Slow path: fetch URLs and decode
+  // Slow path: get tra:// URLs, decode for browser cache, display
   const res = await MediaAPI.getMediaUrls(visiblePaths as string[], true);
   if (!isCurrent()) return;
 
@@ -348,11 +355,11 @@ async function loadImages(
   }
   const urls = res.data;
 
+  // Cache URLs for fast path next time
   urls.forEach((url, i) => { if (url) cacheStore.setMediaUrl(visiblePaths[i], url); });
 
-  if (urls.length > 0) {
-    await Promise.all(urls.map(url => MediaLoader.decodeImage(url)));
-  }
+  // Pre-decode for smoother display
+  await Promise.all(urls.map(url => url ? MediaLoader.decodeImage(url) : Promise.resolve()));
   if (!isCurrent()) return;
 
   const nextPaths = visiblePaths as AnyPath[];

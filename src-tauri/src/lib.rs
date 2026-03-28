@@ -40,7 +40,7 @@ pub fn run() {
 
             // Initialize App State
             app.manage(std::sync::Arc::new(archive_cache::ArchiveCache::new()));
-            app.manage(extraction_queue::ExtractionQueue::new());
+            app.manage(std::sync::Arc::new(extraction_queue::ExtractionQueue::new()));
 
             // Persistent DB Connection
             let conn = db::init_db(app.handle().clone()).expect("Failed to init DB");
@@ -64,10 +64,12 @@ pub fn run() {
             commands::list_entries,
             commands::list_entries_batch,
             commands::prefetch_archive_entries,
+            commands::get_temp_file_paths,
             commands::rename_file,
             commands::create_dir,
             commands::delete_file,
             commands::get_file_icon,
+            commands::show_properties,
             commands::log_to_terminal,
             commands::get_media_data,
             commands::has_ffmpeg,

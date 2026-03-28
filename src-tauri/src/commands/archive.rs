@@ -1,5 +1,11 @@
 use crate::{archive, archive_cache, error::Result, path_utils, protocol, types::FileInfo};
+use lazy_static::lazy_static;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::{AppHandle, Manager};
+
+lazy_static! {
+    static ref FULL_EXTRACT_RUNNING: AtomicBool = AtomicBool::new(false);
+}
 
 /// Strip UI prefix (pc-, special-, favorite-, network-) only when result is an absolute path.
 fn strip_path_prefix(p: &str) -> &str {
@@ -123,16 +129,7 @@ pub async fn list_entries(app: AppHandle, path: String) -> Result<Vec<FileInfo>>
                 break;
             }
 
-            // Spawn background extraction if not already cached
-            if cache.get_extraction_path(&archive_path_owned).is_none() {
-                let app_bg = app_clone.clone();
-                let archive_bg = archive_path_owned.clone();
-                tauri::async_runtime::spawn(async move {
-                    if let Err(e) = background_full_extract(app_bg, archive_bg).await {
-                        eprintln!("[Archive] background_full_extract failed: {}", e);
-                    }
-                });
-            }
+            // Background full extraction is handled by prefetch_archive_entries instead
 
             Ok::<Vec<FileInfo>, crate::error::AppError>(filtered)
         })
@@ -165,14 +162,42 @@ pub async fn list_entries_batch(app: AppHandle, paths: Vec<String>) -> Result<Ve
 }
 
 /// 書庫エントリを事前抽出して data_cache に格納。ページ送りの先読み用。
+/// 対象アーカイブが未展開なら全展開もトリガーする。
 #[tauri::command]
 pub async fn prefetch_archive_entries(app: AppHandle, paths: Vec<String>) -> Result<()> {
     let cache = app.state::<std::sync::Arc<archive_cache::ArchiveCache>>();
     let queue = app.state::<std::sync::Arc<crate::extraction_queue::ExtractionQueue>>();
 
+    // Trigger background full extraction if not yet extracted
+    let current_archive = paths.first()
+        .and_then(|p| protocol::get_archive_parts(p).map(|(a, _)| a.to_string()))
+        .unwrap_or_default();
+
+    if !current_archive.is_empty() && !FULL_EXTRACT_RUNNING.load(Ordering::Relaxed) {
+        if cache.get_extraction_path(&current_archive).is_none() {
+            if FULL_EXTRACT_RUNNING.compare_exchange(false, true, Ordering::SeqCst, Ordering::Relaxed).is_ok() {
+                let app_clone = app.clone();
+                let archive_owned = current_archive.clone();
+                tokio::spawn(async move {
+                    let _ = background_full_extract(app_clone, archive_owned).await;
+                    FULL_EXTRACT_RUNNING.store(false, Ordering::Relaxed);
+                });
+            }
+        }
+    }
+
+    // Pre-extract individual entries (limited concurrency)
+    let mut spawned = 0;
+    const MAX_PREFETCH_SPAWNS: usize = 3;
+
     for path in paths {
+        if spawned >= MAX_PREFETCH_SPAWNS { break; }
         if let Some((archive_path, inner_path)) = protocol::get_archive_parts(&path) {
             if !protocol::is_image_ext(inner_path) {
+                continue;
+            }
+            let norm = crate::path_utils::normalize(inner_path);
+            if cache.get_temp_file_path(archive_path, &norm).is_some() {
                 continue;
             }
             let key = format!("{}!{}", archive_path, inner_path);
@@ -183,12 +208,32 @@ pub async fn prefetch_archive_entries(app: AppHandle, paths: Vec<String>) -> Res
             let queue_arc = std::sync::Arc::clone(&queue);
             let archive_owned = archive_path.to_string();
             let inner_owned = inner_path.to_string();
+            spawned += 1;
             tokio::spawn(async move {
                 let _ = queue_arc.get_or_extract(&archive_owned, &inner_owned, cache_arc).await;
             });
         }
     }
     Ok(())
+}
+
+/// 一時ファイルパスを一括取得。書庫エントリが展開済みならそのパスを返す。
+#[tauri::command]
+pub async fn get_temp_file_paths(app: AppHandle, paths: Vec<String>) -> Result<Vec<Option<String>>> {
+    let cache = app.state::<std::sync::Arc<archive_cache::ArchiveCache>>();
+    let results: Vec<Option<String>> = paths
+        .iter()
+        .map(|path| {
+            if let Some((archive_path, inner_path)) = protocol::get_archive_parts(path) {
+                let norm = crate::path_utils::normalize(inner_path);
+                cache.get_temp_file_path(archive_path, &norm)
+                    .map(|p| p.to_string_lossy().replace('\\', "/"))
+            } else {
+                None
+            }
+        })
+        .collect();
+    Ok(results)
 }
 
 /// temp_archives 内の古いディレクトリを削除（24時間以上経過したもの）
@@ -235,11 +280,13 @@ pub async fn background_full_extract(app: AppHandle, archive_path: String) -> Re
 
     if temp_root.exists() {
         cache.set_temp_root(archive_path.clone(), temp_root.clone());
+        cache.set_extraction_path(archive_path.clone(), temp_root.clone());
         return Ok(());
     }
 
     std::fs::create_dir_all(&temp_root)?;
     cache.set_temp_root(archive_path.clone(), temp_root.clone());
+    cache.set_extraction_path(archive_path.clone(), temp_root.clone());
 
     // Offload heavy extraction to blocking thread pool
     let archive_path_clone = archive_path.clone();

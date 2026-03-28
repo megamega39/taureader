@@ -11,11 +11,54 @@ const LOOKBEHIND_MULTIPLIER = 2;
 
 export class PrefetchService {
   private static pendingTimers: ReturnType<typeof setTimeout>[] = [];
+  private static fullPrefetchId = 0;
 
-  /** Cancel all pending prefetch timers */
+  /** Cancel all pending prefetch timers and invalidate full prefetch */
   static cancelPrefetch() {
     for (const id of PrefetchService.pendingTimers) clearTimeout(id);
     PrefetchService.pendingTimers = [];
+    PrefetchService.fullPrefetchId++;
+  }
+
+  /**
+   * 書庫オープン時に全ページを順次デコードしてブラウザキャッシュに載せる。
+   * 書庫が切り替わったら cancelPrefetch() で無効化される。
+   */
+  static startFullPrefetch(
+    allEntries: DirectoryEntry[],
+    startIdx: number,
+  ) {
+    const myId = PrefetchService.fullPrefetchId;
+    const cacheState = useMediaCacheStore.getState();
+    const isCancelled = () => PrefetchService.fullPrefetchId !== myId;
+
+    // 現在位置から前方→後方の順で全ページをスケジュール
+    const ordered: DirectoryEntry[] = [];
+    for (let i = startIdx; i < allEntries.length; i++) ordered.push(allEntries[i]);
+    for (let i = startIdx - 1; i >= 0; i--) ordered.push(allEntries[i]);
+
+    // 5ページずつ、200ms間隔でスケジュール（UIをブロックしない）
+    for (let i = 0; i < ordered.length; i += 5) {
+      const batch = ordered.slice(i, i + 5);
+      const delay = 500 + i * 200; // 500ms後から開始（最初のページ表示を優先）
+      const timerId = setTimeout(() => {
+        if (isCancelled()) return;
+        MediaLoader.preloadBatch(
+          batch,
+          (p, url) => { if (!cacheState.getMediaUrl(p)) cacheState.setMediaUrl(p, url); },
+          (p, url) => cacheState.ensureImageDimension(p, url),
+          isCancelled
+        );
+      }, delay);
+      PrefetchService.pendingTimers.push(timerId);
+    }
+
+    // Rust側の事前抽出も全ページ分
+    const prefetchTimer = setTimeout(() => {
+      if (isCancelled()) return;
+      MediaAPI.prefetchArchiveEntries(allEntries.map(e => e.path));
+    }, 800);
+    PrefetchService.pendingTimers.push(prefetchTimer);
   }
 
   /**
@@ -107,13 +150,16 @@ export class PrefetchService {
       }
     };
 
-    // 書庫エントリの事前抽出（data_cache に格納してプロトコルハンドラを高速化）
-    const allPrefetch = [...highPriority, ...lowPriority];
-    MediaAPI.prefetchArchiveEntries(allPrefetch.map(e => e.path));
-
     // 高優先: 即時開始（0ms遅延）
     scheduleBatch(highPriority, 0);
     // 低優先: 高優先完了後に開始
     scheduleBatchIdle(lowPriority, highPriority.length * 40);
+
+    // Rust側の事前抽出は少し遅延（表示中のfetchと競合しないように）
+    const allPrefetch = [...highPriority, ...lowPriority];
+    const prefetchTimer = setTimeout(() => {
+      MediaAPI.prefetchArchiveEntries(allPrefetch.map(e => e.path));
+    }, 300);
+    PrefetchService.pendingTimers.push(prefetchTimer);
   }
 }

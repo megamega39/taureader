@@ -268,6 +268,12 @@ export function FolderContextMenu({
       {!hideDelete && (
         <MenuItem label={t('contextMenu.delete')} shortcut={t('contextMenu.deleteShortcut')} onClick={handleDelete} />
       )}
+      {!isVirtual && (
+        <>
+          <div className="folder-context-menu-sep" />
+          <MenuItem label={t('contextMenu.properties')} onClick={() => { FileSystemAPI.showProperties(path); onClose(); }} />
+        </>
+      )}
       {showRename && (
         <RenameOverlay
           initialValue={path.split(/[/\\]/).filter(Boolean).pop() || path}

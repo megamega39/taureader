@@ -46,6 +46,7 @@ export const FileSystemAPI = {
   renameFile: (path: string, newName: string) => callTauri<void>('rename_file', { path, newName }),
   deleteFolder: (path: string) => callTauri<void>('delete_file', { path }),
   deleteFile: (path: string) => callTauri<void>('delete_file', { path }),
+  showProperties: (path: string) => callTauri<void>('show_properties', { path }),
   getThumbnail: async (path: string, _w?: number, _h?: number): Promise<Result<string | null>> => ({ ok: true, data: constructMediaUrl(path, true) }),
   watchDirectory: (_path: string) => { },
   onFileSystemChanged: (_cb: (e: any) => void) => () => { },

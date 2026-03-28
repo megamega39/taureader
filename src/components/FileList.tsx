@@ -631,14 +631,12 @@ const FileListItem = memo(({
         height: `${virtualItem.size}px`,
         transform: `translateY(${virtualItem.start}px)`,
       }}
-      onClick={(ev) => onSelect(entry, ev)}
-      onDoubleClick={() => onDoubleClick(entry)}
       onContextMenu={(ev) => onContextMenu(ev, entry)}
       onMouseEnter={(ev) => onMouseEnter(entry.path, ev)}
       onMouseLeave={handleMouseLeave}
       role="row"
     >
-      <span className={styles.itemColIcon}>
+      <span className={styles.itemColIcon} onClick={(ev) => onSelect(entry, ev)} onDoubleClick={() => onDoubleClick(entry)}>
         <FileIcon path={entry.path} isDirectory={entry.isDirectory} size={16} />
       </span>
       {columnOrder.map((colId) => {
@@ -649,6 +647,8 @@ const FileListItem = memo(({
             key={colId}
             className={`${styles.itemCol} ${isNameCol ? styles.itemColName : ''}`}
             style={{ width: w, minWidth: w }}
+            onClick={isNameCol ? (ev) => onSelect(entry, ev) : undefined}
+            onDoubleClick={isNameCol ? () => onDoubleClick(entry) : undefined}
           >
             {isNameCol ? (
               editingPath === entry.path ? (

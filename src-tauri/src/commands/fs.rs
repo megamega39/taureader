@@ -283,3 +283,18 @@ pub fn get_file_icon(app: AppHandle, path: String, is_directory: bool) -> Result
         Err(crate::error::AppError::Internal("Not supported".to_string()))
     }
 }
+
+#[tauri::command]
+pub fn show_properties(path: String) -> Result<()> {
+    #[cfg(target_os = "windows")]
+    {
+        // For archive inner paths (e.g. "archive.zip!file.jpg"), show properties of the archive file
+        let real_path = if let Some(idx) = path.find('!') {
+            &path[..idx]
+        } else {
+            &path
+        };
+        crate::win_shell::show_file_properties(real_path).map_err(|e| crate::error::AppError::Internal(e))?;
+    }
+    Ok(())
+}

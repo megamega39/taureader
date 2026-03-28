@@ -13,8 +13,28 @@ use windows::Win32::UI::Shell::{
     SHGetStockIconInfo, SHSTOCKICONINFO, SHGSI_ICON, SHGSI_SMALLICON, SHSTOCKICONID,
 };
 use windows::Win32::UI::WindowsAndMessaging::DestroyIcon;
-
 const MAX_DIMENSION: i32 = 4096;
+
+/// Windowsのプロパティダイアログを開く (SHObjectProperties via Win32 API)
+pub fn show_file_properties(path: &str) -> Result<(), String> {
+    use windows::Win32::UI::Shell::SHObjectProperties;
+    use windows::Win32::UI::Shell::SHOP_FILEPATH;
+
+    let native = path.replace('/', "\\");
+    let wide: Vec<u16> = native.encode_utf16().chain(std::iter::once(0)).collect();
+    unsafe {
+        let result = SHObjectProperties(
+            HWND::default(),
+            SHOP_FILEPATH,
+            windows::core::PCWSTR(wide.as_ptr()),
+            None,
+        );
+        if !result.as_bool() {
+            return Err("Failed to open properties dialog".to_string());
+        }
+    }
+    Ok(())
+}
 
 fn base64_encode(data: &[u8]) -> String {
     const CHARS: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

@@ -62,9 +62,12 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
     const parent = getParentPath(currentPath);
     if (!parent) return;
     const siblings = tree.treeChildren[parent] || [];
-    const idx = siblings.findIndex((e: any) => normalizePath(e.path) === normalizePath(currentPath));
+    // Strip trailing "!" for archive paths to match tree entries
+    const normCurrent = normalizePath(currentPath).replace(/!$/, '');
+    const idx = siblings.findIndex((e: any) => normalizePath(e.path) === normCurrent);
     if (idx >= 0 && idx < siblings.length - 1) {
-      loadDirectory(siblings[idx + 1].path);
+      const next = siblings[idx + 1];
+      loadDirectory(next.isArchive ? `${next.path}!` : next.path);
     }
   },
 
@@ -75,9 +78,11 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
     const parent = getParentPath(currentPath);
     if (!parent) return;
     const siblings = tree.treeChildren[parent] || [];
-    const idx = siblings.findIndex((e: any) => normalizePath(e.path) === normalizePath(currentPath));
+    const normCurrent = normalizePath(currentPath).replace(/!$/, '');
+    const idx = siblings.findIndex((e: any) => normalizePath(e.path) === normCurrent);
     if (idx > 0) {
-      loadDirectory(siblings[idx - 1].path);
+      const prev = siblings[idx - 1];
+      loadDirectory(prev.isArchive ? `${prev.path}!` : prev.path);
     }
   },
 

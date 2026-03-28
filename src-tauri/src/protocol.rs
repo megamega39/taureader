@@ -190,7 +190,7 @@ async fn handle_archive_request<R: Runtime>(
     if !from_temp {
         let is_full_file = start == 0 && chunk_len as u64 == file_len;
         if is_full_file {
-            let queue = handle.state::<ExtractionQueue>();
+            let queue = handle.state::<std::sync::Arc<ExtractionQueue>>();
             let cache_arc = handle.state::<std::sync::Arc<ArchiveCache>>();
             let arc_data = queue
                 .get_or_extract(archive_path, &inner_norm, (*cache_arc).clone())

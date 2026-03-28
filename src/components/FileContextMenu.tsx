@@ -237,6 +237,8 @@ export function FileContextMenu({
           <div className="folder-context-menu-sep" />
           <MenuItem label={t('contextMenu.rename')} onClick={handleRename} />
           <MenuItem label={t('contextMenu.delete')} shortcut={t('contextMenu.deleteShortcut')} onClick={handleDelete} />
+          <div className="folder-context-menu-sep" />
+          <MenuItem label={t('contextMenu.properties')} onClick={() => { FileSystemAPI.showProperties(path); onClose(); }} />
         </>
       )}
       {showRename && (

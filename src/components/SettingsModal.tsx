@@ -24,6 +24,10 @@ export function SettingsModal({ onClose }: Props) {
         (VALID_LANGUAGE_CODES.has(settings.language as LanguageCode) ? settings.language : 'ja') as LanguageCode
     );
     const [localAutoSpreadCover, setLocalAutoSpreadCover] = useState(settings.autoSpreadCover);
+    const [localViewMode, setLocalViewMode] = useState(settings.viewMode);
+    const [localBinding, setLocalBinding] = useState(settings.binding);
+    const [localScaleMode, setLocalScaleMode] = useState(settings.scaleMode);
+    const [localAutoPlay, setLocalAutoPlay] = useState(settings.autoPlay);
     const [localGridSize, setLocalGridSize] = useState(settings.gridThumbnailSize);
     const [localHoverSize, setLocalHoverSize] = useState(settings.hoverPreviewSize);
     const [localSidebarFontSize, setLocalSidebarFontSize] = useState(settings.sidebarFontSize);
@@ -32,6 +36,10 @@ export function SettingsModal({ onClose }: Props) {
         settings.setWrapNavigation(localWrap);
         settings.setLanguage(localLanguage);
         settings.setAutoSpreadCover(localAutoSpreadCover);
+        settings.setViewMode(localViewMode);
+        settings.setBinding(localBinding);
+        settings.setScaleMode(localScaleMode);
+        settings.setAutoPlay(localAutoPlay);
 
         const oldRecursive = settings.recursiveMedia;
         settings.setRecursiveMedia(localRecursive);
@@ -110,6 +118,47 @@ export function SettingsModal({ onClose }: Props) {
                                 </label>
                             </section>
 
+                            {/* 表示設定 */}
+                            <section className="settings-section">
+                                <h3 className="settings-section-title">{t('settings.display')}</h3>
+                                <div className="settings-field">
+                                    <label className="settings-label">{t('settings.viewMode')}</label>
+                                    <select
+                                        className="settings-select"
+                                        value={localViewMode}
+                                        onChange={(e) => setLocalViewMode(e.target.value as any)}
+                                    >
+                                        <option value="single">{t('settings.viewModeSingle')}</option>
+                                        <option value="spread">{t('settings.viewModeSpread')}</option>
+                                        <option value="auto">{t('settings.viewModeAuto')}</option>
+                                    </select>
+                                </div>
+                                <div className="settings-field">
+                                    <label className="settings-label">{t('settings.binding')}</label>
+                                    <select
+                                        className="settings-select"
+                                        value={localBinding}
+                                        onChange={(e) => setLocalBinding(e.target.value as any)}
+                                    >
+                                        <option value="rtl">{t('settings.bindingRTL')}</option>
+                                        <option value="ltr">{t('settings.bindingLTR')}</option>
+                                    </select>
+                                </div>
+                                <div className="settings-field">
+                                    <label className="settings-label">{t('settings.scaleMode')}</label>
+                                    <select
+                                        className="settings-select"
+                                        value={localScaleMode}
+                                        onChange={(e) => setLocalScaleMode(e.target.value as any)}
+                                    >
+                                        <option value="fit-window">{t('settings.scaleFitWindow')}</option>
+                                        <option value="fit-width">{t('settings.scaleFitWidth')}</option>
+                                        <option value="fit-height">{t('settings.scaleFitHeight')}</option>
+                                        <option value="original">{t('settings.scaleOriginal')}</option>
+                                    </select>
+                                </div>
+                            </section>
+
                             {/* ファイル読み込み */}
                             <section className="settings-section">
                                 <h3 className="settings-section-title">{t('settings.fileLoading')}</h3>
@@ -120,6 +169,14 @@ export function SettingsModal({ onClose }: Props) {
                                         onChange={(e) => setLocalRecursive(e.target.checked)}
                                     />
                                     <span>{t('settings.recursive')}</span>
+                                </label>
+                                <label className="settings-toggle">
+                                    <input
+                                        type="checkbox"
+                                        checked={localAutoPlay}
+                                        onChange={(e) => setLocalAutoPlay(e.target.checked)}
+                                    />
+                                    <span>{t('settings.autoPlay')}</span>
                                 </label>
                             </section>
 

@@ -61,6 +61,7 @@ export function useGlobalKeyboardShortcuts(
         case 'goUp': nav.goUp(); break;
         case 'goBack': nav.goBack(); break;
         case 'goForward': nav.goForward(); break;
+        case 'toggleCatalog': layout.toggleBookshelfPanel(); break;
         case 'viewModeSingle': settings.setViewMode('single'); break;
         case 'viewModeSpread': settings.setViewMode('spread'); break;
         case 'viewModeAuto': settings.setViewMode('auto'); break;

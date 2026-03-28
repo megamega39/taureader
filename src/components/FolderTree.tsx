@@ -697,45 +697,49 @@ const TreeItemRow = React.memo(function TreeItemRow({
         </span>
         <div
           className="tree-item-content"
-          onClick={handleClick}
-          onDoubleClick={handleDoubleClick}
           onMouseEnter={handleMouseEnter}
           onMouseLeave={handleMouseLeave}
         >
-          {node.isFavoriteHeader ? (
-            <Heart size={14} style={{ marginRight: 6, color: '#ef4444' }} fill="#ef4444" />
-          ) : (
-            <FileIcon
-              path={node.path}
-              isDirectory={node.isDirectory}
-              size={16}
-              style={{ marginRight: 6 }}
-              variant="system"
-              uniqueIcon={!!node.specialFolderType}
-            />
-          )}
+          <span
+            onClick={handleClick}
+            onDoubleClick={handleDoubleClick}
+            style={{ display: 'inline-flex', alignItems: 'center', cursor: 'default' }}
+          >
+            {node.isFavoriteHeader ? (
+              <Heart size={14} style={{ marginRight: 6, color: '#ef4444' }} fill="#ef4444" />
+            ) : (
+              <FileIcon
+                path={node.path}
+                isDirectory={node.isDirectory}
+                size={16}
+                style={{ marginRight: 6 }}
+                variant="system"
+                uniqueIcon={!!node.specialFolderType}
+              />
+            )}
 
-          {editingNodeId === node.path ? (
-            <input
-              autoFocus
-              type="text"
-              className="tree-rename-input"
-              defaultValue={node.name}
-              style={{ outline: 'none', border: '1px solid #0078d7', background: '#fff', color: 'inherit', marginLeft: 4, fontFamily: 'inherit', fontSize: 'inherit', minWidth: 200, width: `${Math.max(200, node.name.length * 8 + 20)}px` }}
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') setEditingNodeId(null);
-                else if (e.key === 'Enter') e.currentTarget.blur();
-              }}
-              onBlur={(e) => handleRenameSubmit(e.currentTarget.value)}
-            />
-          ) : (
-            <span
-              className={`tree-name ${isSelected ? 'selected' : ''} ${isActiveArchive ? 'active-archive' : ''}`}
-            >
-              {node.name}
-            </span>
-          )}
+            {editingNodeId === node.path ? (
+              <input
+                autoFocus
+                type="text"
+                className="tree-rename-input"
+                defaultValue={node.name}
+                style={{ outline: 'none', border: '1px solid #0078d7', background: '#fff', color: 'inherit', marginLeft: 4, fontFamily: 'inherit', fontSize: 'inherit', minWidth: 200, width: `${Math.max(200, node.name.length * 8 + 20)}px` }}
+                onClick={(e) => e.stopPropagation()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setEditingNodeId(null);
+                  else if (e.key === 'Enter') e.currentTarget.blur();
+                }}
+                onBlur={(e) => handleRenameSubmit(e.currentTarget.value)}
+              />
+            ) : (
+              <span
+                className={`tree-name ${isSelected ? 'selected' : ''} ${isActiveArchive ? 'active-archive' : ''}`}
+              >
+                {node.name}
+              </span>
+            )}
+          </span>
         </div>
       </div>
       {contextMenu && (

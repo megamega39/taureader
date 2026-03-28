@@ -143,9 +143,22 @@ impl ArchiveCache {
 
     // Proposal D Helpers
     pub fn get_temp_file_path(&self, archive_path: &str, inner_path: &str) -> Option<PathBuf> {
-        let guard = self.temp_dir.lock().unwrap();
-        if let Some((cached_archive, temp_root)) = &*guard {
-            if cached_archive == archive_path {
+        // Check temp_dir (current active archive)
+        {
+            let guard = self.temp_dir.lock().unwrap();
+            if let Some((cached_archive, temp_root)) = &*guard {
+                if cached_archive == archive_path {
+                    let p = temp_root.join(inner_path.replace('/', "\\").trim_start_matches('\\'));
+                    if p.exists() && p.is_file() {
+                        return Some(p);
+                    }
+                }
+            }
+        }
+        // Fallback: check extraction_cache (LRU 20 archives)
+        {
+            let cache = self.extraction_cache.lock().unwrap();
+            if let Some(temp_root) = cache.get(archive_path) {
                 let p = temp_root.join(inner_path.replace('/', "\\").trim_start_matches('\\'));
                 if p.exists() && p.is_file() {
                     return Some(p);
