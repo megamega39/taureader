@@ -54,13 +54,13 @@ export function FolderTree() {
   const error = useAppStore((s) => s.error);
 
   const [favExpanded, setFavExpanded] = useState(() => {
-    return Object.keys(expandedPaths).some(k => k.startsWith('favorite-') && (expandedPaths as any)[k]);
+    return Object.keys(expandedPaths).some(k => k.startsWith('favorite-') && expandedPaths[k]);
   });
   const handleToggleFav = useCallback(() => setFavExpanded(prev => !prev), []);
 
   // expandedPaths が更新された時にお気に入りセクションを自動展開
   useEffect(() => {
-    if (Object.keys(expandedPaths).some(k => k.startsWith('favorite-') && (expandedPaths as any)[k])) {
+    if (Object.keys(expandedPaths).some(k => k.startsWith('favorite-') && expandedPaths[k])) {
       setFavExpanded(true);
     }
   }, [expandedPaths]);
@@ -80,8 +80,8 @@ export function FolderTree() {
         const normPath = child.path;
         const nodeKey = `${prefix}-${normPath}`;
         const isArch = !!(child.isArchive ?? isArchivePath(normPath));
-        const isExpanded = (expandedPaths as any)[nodeKey]
-          || (isArch && (expandedPaths as any)[`${prefix}-${normPath}!`]);
+        const isExpanded = expandedPaths[nodeKey]
+          || (isArch && expandedPaths[`${prefix}-${normPath}!`]);
 
         nodes.push({
           id: nodeKey,
@@ -152,7 +152,7 @@ export function FolderTree() {
         specialFolderType: root.name
       });
 
-      if ((expandedPaths as any)[nodeKey]) {
+      if (expandedPaths[nodeKey]) {
         addNodes(normPath, 1, prefix);
       }
     });
@@ -468,7 +468,7 @@ export function FolderTree() {
                   virtualItem={vItem}
                   isSelected={!!isSelected}
                   isActiveArchive={!!isActiveArchive}
-                  isExpanded={!!((expandedPaths as any)[node.id] || (node.isFavoriteHeader && favExpanded))}
+                  isExpanded={!!(expandedPaths[node.id] || (node.isFavoriteHeader && favExpanded))}
                   onToggleFav={handleToggleFav}
                   setSelectedTreePath={setSelectedTreePath}
                   // Optimization: Pass necessary state from parent to avoid per-row store subscriptions

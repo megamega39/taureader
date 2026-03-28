@@ -8,46 +8,6 @@ import { PersistenceAPI, FileSystemAPI } from '../services/api';
 import { VIEWER_KEY, isMediaEntry, normalizePath, ensureOpenedPath, getParentPath } from './viewerStore.utils';
 import { toAnyPath } from '../types/paths';
 
-export type ViewerFacade = ReturnType<typeof useAppStore.getState> &
-  ReturnType<typeof useNavigationStore.getState> &
-  ReturnType<typeof useTreeStore.getState> &
-  ReturnType<typeof useMediaStore.getState> &
-  ReturnType<typeof useFavoriteStore.getState>;
-
-/**
- * legacy / facade for compatibility
- * We encourage using useAppStore, useNavigationStore, etc. directly.
- */
-export function useViewerStore(): ViewerFacade;
-export function useViewerStore<T>(selector: (state: ViewerFacade) => T): T;
-export function useViewerStore<T>(selector?: (state: ViewerFacade) => T) {
-  const app = useAppStore();
-  const nav = useNavigationStore();
-  const tree = useTreeStore();
-  const media = useMediaStore();
-  const fav = useFavoriteStore();
-
-  const facade: ViewerFacade = {
-    ...app,
-    ...nav,
-    ...tree,
-    ...media,
-    ...fav,
-  };
-
-  // Guard: if this object is accidentally used as a string (e.g. currentPath.split)
-  // we give it a recognizable string value to help debugging,
-  // although the actual fix is ensuring the selector works.
-  if (typeof (facade as any).toString !== 'function' || (facade as any).toString === Object.prototype.toString) {
-    Object.defineProperty(facade, 'toString', {
-      value: () => '[ViewerStoreFacadeObject]',
-      enumerable: false
-    });
-  }
-
-  return selector ? selector(facade) : facade;
-}
-
 /**
  * Persistence & Side-effects Coordination
  */
@@ -100,7 +60,7 @@ export async function saveViewerToStorage(): Promise<void> {
   const fav = useFavoriteStore.getState();
   const tree = useTreeStore.getState();
 
-  const expandedArr = Object.keys(tree.expandedPaths).filter((p) => tree.expandedPaths[p as any]);
+  const expandedArr = Object.keys(tree.expandedPaths).filter((p) => tree.expandedPaths[p]);
   const treeChildrenForExpanded: Record<string, { name: string; path: string; isDirectory: boolean; isArchive: boolean }[]> = {};
   const maxPaths = 150;
 
@@ -133,7 +93,7 @@ export async function saveViewerToStorage(): Promise<void> {
   for (let i = 0; i < Math.min(orderedExpanded.length, maxPaths); i++) {
     const p = orderedExpanded[i];
     const key = toChildrenKey(p);
-    const children = tree.treeChildren[key as any];
+    const children = tree.treeChildren[key];
     if (children && Array.isArray(children) && children.length > 0) {
       treeChildrenForExpanded[key] = children.map((c) => ({
         name: c.name,
@@ -211,7 +171,7 @@ function initStoreSubscriptions() {
           .map(e => ({ name: e.name, path: e.path, isDirectory: e.isDirectory, isArchive: e.isArchive }));
         if (dirEntries.length > 0) {
           useTreeStore.setState((s: any) => ({
-            treeChildren: { ...s.treeChildren, [currentPath as any]: dirEntries }
+            treeChildren: { ...s.treeChildren, [currentPath as string]: dirEntries }
           }));
         }
       }

@@ -4,8 +4,8 @@ import { useNavigationStore } from '../stores/navigationStore';
 import { SystemAPI } from '../services/api';
 import { confirmDialog } from '../services/api';
 import { useTranslation } from '../i18n';
-import { normalizePath } from '../stores/viewerStore.utils';
-import { isArchivePath } from '../stores/viewerStore.utils';
+import { normalizePath, isArchivePath } from '../stores/viewerStore.utils';
+import { AnyPath } from '../types/paths';
 import {
   BookMarked,
   FolderPlus,
@@ -147,22 +147,23 @@ export const BookshelfPanel = memo(function BookshelfPanel() {
         loadDirectory(node.isArchive ? `${node.path}!` : node.path);
       } else if (node.type === 'category') {
         // カテゴリ配下の全アイテムをファイルリストに表示
-        const collectItems = (n: BookshelfNode): BookshelfNode[] => {
+        type BookshelfItem = Extract<BookshelfNode, { type: 'item' }>;
+        const collectItems = (n: BookshelfNode): BookshelfItem[] => {
           if (n.type === 'item') return [n];
           return n.children.flatMap(collectItems);
         };
-        const items = node.children.flatMap(collectItems);
+        const items = collectItems(node);
         if (items.length > 0) {
           const entries = items.map((item) => ({
-            name: (item as any).name,
-            path: normalizePath((item as any).path),
-            isDirectory: !(item as any).isArchive,
-            isArchive: !!(item as any).isArchive,
+            name: item.name,
+            path: normalizePath(item.path),
+            isDirectory: !item.isArchive,
+            isArchive: !!item.isArchive,
             size: 0,
             mtime: 0,
           }));
           useNavigationStore.setState({
-            currentPath: `bookshelf:${node.id}` as any,
+            currentPath: `bookshelf:${node.id}` as AnyPath,
             entries,
             isLoading: false,
             error: null,

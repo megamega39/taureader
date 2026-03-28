@@ -9,9 +9,9 @@ import { useLayoutStore } from './layoutStore';
 
 export interface TreeState {
   treeRoots: { name: string; path: string }[];
-  expandedPaths: Record<AnyPath, boolean>;
-  treeChildren: Record<AnyPath, DirectoryEntry[]>;
-  loadingPaths: Record<AnyPath, boolean>;
+  expandedPaths: Record<string, boolean>;
+  treeChildren: Record<string, DirectoryEntry[]>;
+  loadingPaths: Record<string, boolean>;
   editingNodeId: string | null;
   selectedTreePath: string | null;
 
