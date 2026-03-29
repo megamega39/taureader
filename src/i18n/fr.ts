@@ -142,6 +142,7 @@ export const fr: Translation = {
     settings: 'Paramètres',
     help: 'Aide',
     noHistory: 'No history',
+    historyPanel: 'Historique',
   },
   menu: {
     file: 'Fichier(&F)',
@@ -281,5 +282,17 @@ export const fr: Translation = {
       hoverPreviewTitle: 'Aperçu au survol',
       hoverPreviewDesc: 'Survolez la liste pour la vignette. Activer/désactiver via l\'icône de la barre.',
     },
+  },
+  history: {
+    title: 'Historique',
+    today: "Aujourd'hui",
+    yesterday: 'Hier',
+    thisWeek: 'Cette semaine',
+    lastWeek: 'Semaine dernière',
+    older: 'Plus ancien',
+    clearAll: 'Tout effacer',
+    clearConfirm: "Effacer tout l'historique ?",
+    empty: 'Aucun historique',
+    removeEntry: 'Supprimer cet historique',
   },
 };

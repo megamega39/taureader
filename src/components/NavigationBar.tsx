@@ -1,5 +1,5 @@
 import { useState, useRef, memo } from 'react';
-import { ArrowLeft, ArrowRight, CornerLeftUp, RefreshCw, ChevronDown, LayoutGrid, List, Eye, EyeOff, Settings, HelpCircle, BookMarked } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CornerLeftUp, RefreshCw, ChevronDown, LayoutGrid, List, Eye, EyeOff, Settings, HelpCircle, BookMarked, History } from 'lucide-react';
 import { useNavigationStore } from '../stores/navigationStore';
 import { useLayoutStore, saveLayoutToStorage } from '../stores/layoutStore';
 import { useShallow } from 'zustand/react/shallow';
@@ -28,7 +28,7 @@ export const NavigationBar = memo(({ setShowSettings, setShowHelp }: NavigationB
         return p.split(/[/\\]/).filter(Boolean).length > 1;
     });
 
-    const { fileListViewMode, setFileListViewMode, showHoverPreview, toggleHoverPreview, showBookshelfPanel, toggleBookshelfPanel } = useLayoutStore(
+    const { fileListViewMode, setFileListViewMode, showHoverPreview, toggleHoverPreview, showBookshelfPanel, toggleBookshelfPanel, showHistoryPanel, toggleHistoryPanel } = useLayoutStore(
         useShallow((s) => ({
             fileListViewMode: s.fileListViewMode,
             setFileListViewMode: s.setFileListViewMode,
@@ -36,6 +36,8 @@ export const NavigationBar = memo(({ setShowSettings, setShowHelp }: NavigationB
             toggleHoverPreview: s.toggleHoverPreview,
             showBookshelfPanel: s.showBookshelfPanel,
             toggleBookshelfPanel: s.toggleBookshelfPanel,
+            showHistoryPanel: s.showHistoryPanel,
+            toggleHistoryPanel: s.toggleHistoryPanel,
         }))
     );
 
@@ -123,6 +125,17 @@ export const NavigationBar = memo(({ setShowSettings, setShowHelp }: NavigationB
                     title={t('tree.bookshelf')}
                 >
                     <BookMarked size={22} />
+                </button>
+
+                <button
+                    className={`${styles.navBtn} ${showHistoryPanel ? styles.active : ''}`}
+                    onClick={() => {
+                        toggleHistoryPanel();
+                        saveLayoutToStorage();
+                    }}
+                    title={t('navigation.historyPanel')}
+                >
+                    <History size={22} />
                 </button>
 
                 <div className={styles.sep} />

@@ -142,6 +142,7 @@ export const de: Translation = {
     settings: 'Einstellungen',
     help: 'Hilfe',
     noHistory: 'No history',
+    historyPanel: 'Verlauf',
   },
   menu: {
     file: 'Datei(&F)',
@@ -281,5 +282,17 @@ export const de: Translation = {
       hoverPreviewTitle: 'Hover-Vorschau',
       hoverPreviewDesc: 'Über Dateiliste fahren für Thumbnail. Ein/Aus per Toolbar-Symbol.',
     },
+  },
+  history: {
+    title: 'Verlauf',
+    today: 'Heute',
+    yesterday: 'Gestern',
+    thisWeek: 'Diese Woche',
+    lastWeek: 'Letzte Woche',
+    older: 'Älter',
+    clearAll: 'Alle löschen',
+    clearConfirm: 'Gesamten Verlauf löschen?',
+    empty: 'Kein Verlauf',
+    removeEntry: 'Diesen Verlauf löschen',
   },
 };

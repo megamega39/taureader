@@ -148,6 +148,7 @@ export const en: Translation = {
     settings: 'Settings',
     help: 'Help',
     noHistory: 'No history',
+    historyPanel: 'History',
   },
   menu: {
     file: 'File(&F)',
@@ -291,5 +292,17 @@ export const en: Translation = {
       hoverPreviewTitle: 'Hover Preview',
       hoverPreviewDesc: 'Hover over items in the file list to see a thumbnail preview. Toggle on/off via the toolbar icon.',
     },
+  },
+  history: {
+    title: 'History',
+    today: 'Today',
+    yesterday: 'Yesterday',
+    thisWeek: 'This week',
+    lastWeek: 'Last week',
+    older: 'Older',
+    clearAll: 'Clear all',
+    clearConfirm: 'Clear all history?',
+    empty: 'No history',
+    removeEntry: 'Remove this history',
   },
 };

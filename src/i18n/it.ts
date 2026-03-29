@@ -142,6 +142,7 @@ export const it: Translation = {
     settings: 'Impostazioni',
     help: 'Guida',
     noHistory: 'No history',
+    historyPanel: 'Cronologia',
   },
   menu: {
     file: 'File(&F)',
@@ -281,5 +282,17 @@ export const it: Translation = {
       hoverPreviewTitle: 'Anteprima al passaggio',
       hoverPreviewDesc: 'Passa sopra la lista per la miniatura. Attiva/disattiva dall\'icona nella barra.',
     },
+  },
+  history: {
+    title: 'Cronologia',
+    today: 'Oggi',
+    yesterday: 'Ieri',
+    thisWeek: 'Questa settimana',
+    lastWeek: 'Settimana scorsa',
+    older: 'Precedenti',
+    clearAll: 'Cancella tutto',
+    clearConfirm: 'Cancellare tutta la cronologia?',
+    empty: 'Nessuna cronologia',
+    removeEntry: 'Rimuovi questa cronologia',
   },
 };

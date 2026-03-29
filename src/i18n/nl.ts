@@ -142,6 +142,7 @@ export const nl: Translation = {
     settings: 'Instellingen',
     help: 'Help',
     noHistory: 'No history',
+    historyPanel: 'Geschiedenis',
   },
   menu: {
     file: 'Bestand(&F)',
@@ -281,5 +282,17 @@ export const nl: Translation = {
       hoverPreviewTitle: 'Hovervoorbeeld',
       hoverPreviewDesc: 'Beweeg de muis over de lijst voor thumbnail. Aan/uit via werkbalk-icoon.',
     },
+  },
+  history: {
+    title: 'Geschiedenis',
+    today: 'Vandaag',
+    yesterday: 'Gisteren',
+    thisWeek: 'Deze week',
+    lastWeek: 'Vorige week',
+    older: 'Ouder',
+    clearAll: 'Alles wissen',
+    clearConfirm: 'Alle geschiedenis wissen?',
+    empty: 'Geen geschiedenis',
+    removeEntry: 'Deze geschiedenis verwijderen',
   },
 };

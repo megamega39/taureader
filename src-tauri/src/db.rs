@@ -45,8 +45,25 @@ pub fn init_db<R: tauri::Runtime>(app: tauri::AppHandle<R>) -> Result<Connection
         "CREATE TABLE IF NOT EXISTS history (
             id INTEGER PRIMARY KEY,
             path TEXT NOT NULL,
+            name TEXT NOT NULL DEFAULT '',
+            entry_type TEXT NOT NULL DEFAULT 'folder',
             last_accessed INTEGER NOT NULL
         )",
+        [],
+    )?;
+
+    // Ensure name/entry_type columns exist (upgrade from old schema)
+    let _ = conn.execute("ALTER TABLE history ADD COLUMN name TEXT NOT NULL DEFAULT ''", []);
+    let _ = conn.execute("ALTER TABLE history ADD COLUMN entry_type TEXT NOT NULL DEFAULT 'folder'", []);
+
+    // Index for fast DESC queries
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_history_last_accessed ON history (last_accessed DESC)",
+        [],
+    )?;
+    // Unique index for UPSERT by path
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_history_path ON history (path)",
         [],
     )?;
 
@@ -127,6 +144,59 @@ pub fn get_cached_archive_entries(conn: &Connection, path: &str) -> Result<Optio
     } else {
         Ok(None)
     }
+}
+
+// ── History CRUD ──
+
+#[derive(serde::Serialize, Clone)]
+pub struct HistoryRow {
+    pub id: i64,
+    pub path: String,
+    pub name: String,
+    pub entry_type: String,
+    pub last_accessed: i64,
+}
+
+pub fn add_history(conn: &Connection, path: &str, name: &str, entry_type: &str) -> Result<()> {
+    let now = chrono::Utc::now().timestamp();
+    conn.execute(
+        "INSERT INTO history (path, name, entry_type, last_accessed)
+         VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT(path) DO UPDATE SET name = ?2, entry_type = ?3, last_accessed = ?4",
+        rusqlite::params![path, name, entry_type, now],
+    )?;
+    prune_history_if_needed(conn, HISTORY_MAX_ENTRIES)?;
+    Ok(())
+}
+
+pub fn get_history_entries(conn: &Connection, offset: i64, limit: i64) -> Result<Vec<HistoryRow>> {
+    let mut stmt = conn.prepare_cached(
+        "SELECT id, path, name, entry_type, last_accessed FROM history ORDER BY last_accessed DESC LIMIT ?1 OFFSET ?2",
+    )?;
+    let rows = stmt.query_map(rusqlite::params![limit, offset], |row| {
+        Ok(HistoryRow {
+            id: row.get(0)?,
+            path: row.get(1)?,
+            name: row.get(2)?,
+            entry_type: row.get(3)?,
+            last_accessed: row.get(4)?,
+        })
+    })?;
+    rows.collect()
+}
+
+pub fn get_history_count(conn: &Connection) -> Result<i64> {
+    conn.query_row("SELECT COUNT(*) FROM history", [], |r| r.get(0))
+}
+
+pub fn clear_all_history(conn: &Connection) -> Result<()> {
+    conn.execute("DELETE FROM history", [])?;
+    Ok(())
+}
+
+pub fn delete_history_entry(conn: &Connection, id: i64) -> Result<()> {
+    conn.execute("DELETE FROM history WHERE id = ?", [id])?;
+    Ok(())
 }
 
 pub fn set_cached_archive_entries(

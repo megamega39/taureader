@@ -19,6 +19,7 @@ export interface FolderContextMenuProps {
   /** フォルダ作成を非表示にする（書庫ファイル用） */
   hideCreateFolder?: boolean;
   onRequestRename?: () => void;
+  extraItems?: { label: string; onClick: () => void }[];
   onClose: () => void;
 }
 
@@ -31,6 +32,7 @@ export function FolderContextMenu({
   hideDelete = false,
   hideCreateFolder = false,
   onRequestRename,
+  extraItems,
   onClose,
 }: FolderContextMenuProps) {
   const { t } = useTranslation();
@@ -264,9 +266,17 @@ export function FolderContextMenu({
       {parentPath && <MenuItem label={t('contextMenu.copyParentPath')} onClick={handleCopyParentPath} />}
       <div className="folder-context-menu-sep" />
       {!hideCreateFolder && !isVirtual && <MenuItem label={t('contextMenu.createFolder')} onClick={handleCreateFolder} />}
-      {!hideDelete && <MenuItem label={t('contextMenu.rename')} onClick={handleRename} />}
+      {(!hideDelete || onRequestRename) && <MenuItem label={t('contextMenu.rename')} onClick={handleRename} />}
       {!hideDelete && (
         <MenuItem label={t('contextMenu.delete')} shortcut={t('contextMenu.deleteShortcut')} onClick={handleDelete} />
+      )}
+      {extraItems && extraItems.length > 0 && (
+        <>
+          <div className="folder-context-menu-sep" />
+          {extraItems.map((item, i) => (
+            <MenuItem key={i} label={item.label} onClick={item.onClick} />
+          ))}
+        </>
       )}
       {!isVirtual && (
         <>

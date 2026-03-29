@@ -142,6 +142,7 @@ export const hi: Translation = {
     settings: 'सेटिंग्स',
     help: 'मदद',
     noHistory: 'No history',
+    historyPanel: 'History',
   },
   menu: {
     file: 'फाइल(&F)',
@@ -281,5 +282,17 @@ export const hi: Translation = {
       hoverPreviewTitle: 'होवर प्रिव्यू',
       hoverPreviewDesc: 'फाइल सूची पर होवर करने से थंबनेल दिखता है। टूलबार आइकन से चालू/बंद।',
     },
+  },
+  history: {
+    title: 'History',
+    today: 'Today',
+    yesterday: 'Yesterday',
+    thisWeek: 'This week',
+    lastWeek: 'Last week',
+    older: 'Older',
+    clearAll: 'Clear all',
+    clearConfirm: 'Clear all history?',
+    empty: 'No history',
+    removeEntry: 'Remove this history',
   },
 };

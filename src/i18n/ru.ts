@@ -142,6 +142,7 @@ export const ru: Translation = {
     settings: 'Настройки',
     help: 'Справка',
     noHistory: 'No history',
+    historyPanel: 'История',
   },
   menu: {
     file: 'Файл(&F)',
@@ -281,5 +282,17 @@ export const ru: Translation = {
       hoverPreviewTitle: 'Предпросмотр при наведении',
       hoverPreviewDesc: 'Наведите курсор на список для миниатюры. Вкл/выкл через иконку панели.',
     },
+  },
+  history: {
+    title: 'История',
+    today: 'Сегодня',
+    yesterday: 'Вчера',
+    thisWeek: 'На этой неделе',
+    lastWeek: 'На прошлой неделе',
+    older: 'Ранее',
+    clearAll: 'Очистить всё',
+    clearConfirm: 'Очистить всю историю?',
+    empty: 'История пуста',
+    removeEntry: 'Удалить эту историю',
   },
 };

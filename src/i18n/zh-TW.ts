@@ -142,6 +142,7 @@ export const zhTW: Translation = {
     settings: '設定',
     help: '說明',
     noHistory: 'No history',
+    historyPanel: '歷史紀錄',
   },
   menu: {
     file: '檔案(&F)',
@@ -281,5 +282,17 @@ export const zhTW: Translation = {
       hoverPreviewTitle: '懸停預覽',
       hoverPreviewDesc: '在檔案清單上懸停可顯示縮圖預覽（工具列圖示可開關）。',
     },
+  },
+  history: {
+    title: '歷史紀錄',
+    today: '今天',
+    yesterday: '昨天',
+    thisWeek: '本週',
+    lastWeek: '上週',
+    older: '更早',
+    clearAll: '全部清除',
+    clearConfirm: '確定要清除所有歷史紀錄嗎？',
+    empty: '沒有歷史紀錄',
+    removeEntry: '刪除此歷史',
   },
 };

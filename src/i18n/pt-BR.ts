@@ -142,6 +142,7 @@ export const ptBR: Translation = {
     settings: 'Configurações',
     help: 'Ajuda',
     noHistory: 'No history',
+    historyPanel: 'Histórico',
   },
   menu: {
     file: 'Arquivo(&F)',
@@ -281,5 +282,17 @@ export const ptBR: Translation = {
       hoverPreviewTitle: 'Pré-visualização ao passar',
       hoverPreviewDesc: 'Passe o mouse sobre a lista para miniatura. Ativar/desativar via ícone na barra.',
     },
+  },
+  history: {
+    title: 'Histórico',
+    today: 'Hoje',
+    yesterday: 'Ontem',
+    thisWeek: 'Esta semana',
+    lastWeek: 'Semana passada',
+    older: 'Mais antigo',
+    clearAll: 'Limpar tudo',
+    clearConfirm: 'Limpar todo o histórico?',
+    empty: 'Sem histórico',
+    removeEntry: 'Remover este histórico',
   },
 };

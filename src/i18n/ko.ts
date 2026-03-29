@@ -142,6 +142,7 @@ export const ko: Translation = {
     settings: '설정',
     help: '도움말',
     noHistory: 'No history',
+    historyPanel: '기록',
   },
   menu: {
     file: '파일(&F)',
@@ -281,5 +282,17 @@ export const ko: Translation = {
       hoverPreviewTitle: '호버 미리보기',
       hoverPreviewDesc: '파일 목록 위에서 마우스를 올리면 썸네일 미리보기가 표시됩니다 (도구 모음 아이콘으로 켜기/끄기).',
     },
+  },
+  history: {
+    title: '기록',
+    today: '오늘',
+    yesterday: '어제',
+    thisWeek: '이번 주',
+    lastWeek: '지난 주',
+    older: '이전',
+    clearAll: '모두 삭제',
+    clearConfirm: '모든 기록을 삭제하시겠습니까?',
+    empty: '기록이 없습니다',
+    removeEntry: '이 기록 삭제',
   },
 };

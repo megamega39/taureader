@@ -142,6 +142,7 @@ export const es: Translation = {
     settings: 'Configuración',
     help: 'Ayuda',
     noHistory: 'No history',
+    historyPanel: 'Historial',
   },
   menu: {
     file: 'Archivo(&F)',
@@ -281,5 +282,17 @@ export const es: Translation = {
       hoverPreviewTitle: 'Vista previa al pasar',
       hoverPreviewDesc: 'Pase el ratón sobre la lista para ver miniatura. Toggle en barra de herramientas.',
     },
+  },
+  history: {
+    title: 'Historial',
+    today: 'Hoy',
+    yesterday: 'Ayer',
+    thisWeek: 'Esta semana',
+    lastWeek: 'Semana pasada',
+    older: 'Anterior',
+    clearAll: 'Borrar todo',
+    clearConfirm: '¿Borrar todo el historial?',
+    empty: 'Sin historial',
+    removeEntry: 'Eliminar este historial',
   },
 };

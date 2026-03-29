@@ -142,6 +142,7 @@ export const tr: Translation = {
     settings: 'Ayarlar',
     help: 'Yardım',
     noHistory: 'No history',
+    historyPanel: 'Geçmiş',
   },
   menu: {
     file: 'Dosya(&F)',
@@ -281,5 +282,17 @@ export const tr: Translation = {
       hoverPreviewTitle: 'Üzerine gelme önizleme',
       hoverPreviewDesc: 'Dosya listesi üzerinde fare ile minyatür görünür. Araç çubuğu ikonundan aç/kapat.',
     },
+  },
+  history: {
+    title: 'Geçmiş',
+    today: 'Bugün',
+    yesterday: 'Dün',
+    thisWeek: 'Bu hafta',
+    lastWeek: 'Geçen hafta',
+    older: 'Daha eski',
+    clearAll: 'Tümünü sil',
+    clearConfirm: 'Tüm geçmiş silinsin mi?',
+    empty: 'Geçmiş yok',
+    removeEntry: 'Bu geçmişi sil',
   },
 };

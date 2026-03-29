@@ -51,6 +51,10 @@ interface LayoutState {
   showBookshelfPanel: boolean;
   toggleBookshelfPanel: () => void;
 
+  // History panel
+  showHistoryPanel: boolean;
+  toggleHistoryPanel: () => void;
+
   // Hover Preview
   showHoverPreview: boolean;
   toggleHoverPreview: () => void;
@@ -152,7 +156,10 @@ export const useLayoutStore = create<LayoutState & { _lastExpandedWidth?: number
   setHoveredItem: (path, pos) => set({ hoveredPath: path, hoveredPosition: pos ?? null }),
 
   showBookshelfPanel: false,
-  toggleBookshelfPanel: () => set((s) => ({ showBookshelfPanel: !s.showBookshelfPanel })),
+  toggleBookshelfPanel: () => set((s) => ({ showBookshelfPanel: !s.showBookshelfPanel, showHistoryPanel: false })),
+
+  showHistoryPanel: false,
+  toggleHistoryPanel: () => set((s) => ({ showHistoryPanel: !s.showHistoryPanel, showBookshelfPanel: false })),
 
   showHoverPreview: false, // Disabled by default
   toggleHoverPreview: () => set((s) => ({ showHoverPreview: !s.showHoverPreview })),
@@ -202,6 +209,7 @@ export async function saveLayoutToStorage(): Promise<void> {
     fileListViewMode,
     showHoverPreview,
     showBookshelfPanel,
+    showHistoryPanel,
     activeTreePrefix,
   } = state;
 
@@ -219,6 +227,7 @@ export async function saveLayoutToStorage(): Promise<void> {
     fileListViewMode,
     showHoverPreview,
     showBookshelfPanel,
+    showHistoryPanel,
     activeTreePrefix,
   };
 

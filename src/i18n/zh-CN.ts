@@ -142,6 +142,7 @@ export const zhCN: Translation = {
     settings: '设置',
     help: '帮助',
     noHistory: 'No history',
+    historyPanel: '历史记录',
   },
   menu: {
     file: '文件(&F)',
@@ -281,5 +282,17 @@ export const zhCN: Translation = {
       hoverPreviewTitle: '悬停预览',
       hoverPreviewDesc: '在文件列表上悬停可显示缩略图。可通过工具栏图标开关。',
     },
+  },
+  history: {
+    title: '历史记录',
+    today: '今天',
+    yesterday: '昨天',
+    thisWeek: '本周',
+    lastWeek: '上周',
+    older: '更早',
+    clearAll: '全部清除',
+    clearConfirm: '确定要清除所有历史记录吗？',
+    empty: '没有历史记录',
+    removeEntry: '删除此历史',
   },
 };

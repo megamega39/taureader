@@ -146,6 +146,7 @@ export const ja = {
     settings: '設定',
     help: 'ヘルプ',
     noHistory: '履歴なし',
+    historyPanel: '履歴',
   },
   menu: {
     file: 'ファイル(&F)',
@@ -289,6 +290,18 @@ export const ja = {
       hoverPreviewTitle: 'ホバープレビュー',
       hoverPreviewDesc: 'ファイルリスト上でマウスをかざすと、サムネイルのプレビューが表示されます（ツールバーのアイコンでオン/オフ可能）。',
     },
+  },
+  history: {
+    title: '履歴',
+    today: '今日',
+    yesterday: '昨日',
+    thisWeek: '今週',
+    lastWeek: '先週',
+    older: 'それ以前',
+    clearAll: '全て削除',
+    clearConfirm: '履歴を全て削除しますか？',
+    empty: '履歴がありません',
+    removeEntry: 'この履歴を削除',
   },
 };
 

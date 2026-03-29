@@ -142,6 +142,7 @@ export const id: Translation = {
     settings: 'Pengaturan',
     help: 'Bantuan',
     noHistory: 'No history',
+    historyPanel: 'Riwayat',
   },
   menu: {
     file: 'File(&F)',
@@ -281,5 +282,17 @@ export const id: Translation = {
       hoverPreviewTitle: 'Pratinjau hover',
       hoverPreviewDesc: 'Arahkan mouse ke daftar file untuk melihat thumbnail. Aktifkan via ikon toolbar.',
     },
+  },
+  history: {
+    title: 'Riwayat',
+    today: 'Hari ini',
+    yesterday: 'Kemarin',
+    thisWeek: 'Minggu ini',
+    lastWeek: 'Minggu lalu',
+    older: 'Lebih lama',
+    clearAll: 'Hapus semua',
+    clearConfirm: 'Hapus semua riwayat?',
+    empty: 'Tidak ada riwayat',
+    removeEntry: 'Hapus riwayat ini',
   },
 };

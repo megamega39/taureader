@@ -142,6 +142,7 @@ export const pl: Translation = {
     settings: 'Ustawienia',
     help: 'Pomoc',
     noHistory: 'No history',
+    historyPanel: 'Historia',
   },
   menu: {
     file: 'Plik(&F)',
@@ -281,5 +282,17 @@ export const pl: Translation = {
       hoverPreviewTitle: 'Podgląd przy najechaniu',
       hoverPreviewDesc: 'Najedź myszką na listę plików dla miniatury. Włącz/wyłącz ikoną na pasku.',
     },
+  },
+  history: {
+    title: 'Historia',
+    today: 'Dzisiaj',
+    yesterday: 'Wczoraj',
+    thisWeek: 'W tym tygodniu',
+    lastWeek: 'W zeszłym tygodniu',
+    older: 'Starsze',
+    clearAll: 'Wyczyść wszystko',
+    clearConfirm: 'Wyczyścić całą historię?',
+    empty: 'Brak historii',
+    removeEntry: 'Usuń tę historię',
   },
 };

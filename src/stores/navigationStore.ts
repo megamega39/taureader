@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { FileSystemAPI } from '../services/api';
+import { FileSystemAPI, HistoryAPI } from '../services/api';
 import { DirectoryEntry, HistoryEntry } from '../types';
 import { normalizePath, getParentPath, isArchiveOpened, ensureOpenedPath, splitArchivePath } from './viewerStore.utils';
 
@@ -195,6 +195,8 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
                    strNorm === 'network' ? 'Network' :
                    (strNorm.split(/[/\\]/).pop() || strNorm).replace('!', '');
       newHistory.push({ path: resolvedPath, name, type });
+      // SQLite永続履歴に記録 (fire-and-forget)
+      HistoryAPI.addEntry(resolvedPath as string, name, type);
       if (newHistory.length > MAX_HISTORY) {
         newHistory.splice(0, newHistory.length - MAX_HISTORY);
       }

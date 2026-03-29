@@ -2,6 +2,7 @@ import { memo, lazy, Suspense } from 'react';
 import { FolderTree } from '../FolderTree';
 
 const BookshelfPanel = lazy(() => import('../BookshelfPanel').then((m) => ({ default: m.BookshelfPanel })));
+const HistoryPanel = lazy(() => import('../HistoryPanel').then((m) => ({ default: m.HistoryPanel })));
 import { FileList } from '../FileList';
 import { ResizableDivider } from '../ResizableDivider';
 import { useLayoutStore } from '../../stores/layoutStore';
@@ -13,6 +14,7 @@ export const AppSidebar = memo(() => {
   const folderPaneHeight = useLayoutStore((s) => s.folderPaneHeight);
   const setFolderPaneHeight = useLayoutStore((s) => s.setFolderPaneHeight);
   const showBookshelfPanel = useLayoutStore((s) => s.showBookshelfPanel);
+  const showHistoryPanel = useLayoutStore((s) => s.showHistoryPanel);
   const sidebarFontSize = useSettingsStore((s) => s.sidebarFontSize);
 
   return (
@@ -30,7 +32,11 @@ export const AppSidebar = memo(() => {
           className={styles.appFolderPane}
           style={{ height: folderPaneHeight, minHeight: folderPaneHeight }}
         >
-          {showBookshelfPanel ? (
+          {showHistoryPanel ? (
+            <Suspense fallback={<div style={{ height: folderPaneHeight, minHeight: folderPaneHeight, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted, #888)' }}>…</div>}>
+              <HistoryPanel />
+            </Suspense>
+          ) : showBookshelfPanel ? (
             <Suspense fallback={<div style={{ height: folderPaneHeight, minHeight: folderPaneHeight, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--text-muted, #888)' }}>…</div>}>
               <BookshelfPanel />
             </Suspense>

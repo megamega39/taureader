@@ -74,6 +74,11 @@ pub fn run() {
             commands::get_media_data,
             commands::has_ffmpeg,
             commands::transcode_video,
+            commands::add_history_entry,
+            commands::get_history_entries,
+            commands::get_history_count,
+            commands::clear_history,
+            commands::delete_history_entry,
             menu::set_menu_visible
         ])
         .run(tauri::generate_context!())

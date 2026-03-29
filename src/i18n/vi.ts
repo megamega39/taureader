@@ -142,6 +142,7 @@ export const vi: Translation = {
     settings: 'Cài đặt',
     help: 'Trợ giúp',
     noHistory: 'No history',
+    historyPanel: 'Lịch sử',
   },
   menu: {
     file: 'Tệp(&F)',
@@ -281,5 +282,17 @@ export const vi: Translation = {
       hoverPreviewTitle: 'Xem trước khi rê chuột',
       hoverPreviewDesc: 'Rê chuột lên danh sách để xem hình thu nhỏ. Bật/tắt qua biểu tượng thanh công cụ.',
     },
+  },
+  history: {
+    title: 'Lịch sử',
+    today: 'Hôm nay',
+    yesterday: 'Hôm qua',
+    thisWeek: 'Tuần này',
+    lastWeek: 'Tuần trước',
+    older: 'Trước đó',
+    clearAll: 'Xóa tất cả',
+    clearConfirm: 'Xóa tất cả lịch sử?',
+    empty: 'Không có lịch sử',
+    removeEntry: 'Xóa lịch sử này',
   },
 };

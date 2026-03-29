@@ -142,6 +142,7 @@ export const uk: Translation = {
     settings: 'Параметри',
     help: 'Довідка',
     noHistory: 'No history',
+    historyPanel: 'Історія',
   },
   menu: {
     file: 'Файл(&F)',
@@ -281,5 +282,17 @@ export const uk: Translation = {
       hoverPreviewTitle: 'Попередній перегляд при наведенні',
       hoverPreviewDesc: 'Наведіть курсор на список для мініатюри. Увімкн./вимкн. через іконку панелі.',
     },
+  },
+  history: {
+    title: 'Історія',
+    today: 'Сьогодні',
+    yesterday: 'Вчора',
+    thisWeek: 'Цього тижня',
+    lastWeek: 'Минулого тижня',
+    older: 'Раніше',
+    clearAll: 'Очистити все',
+    clearConfirm: 'Очистити всю історію?',
+    empty: 'Історія порожня',
+    removeEntry: 'Видалити цю історію',
   },
 };

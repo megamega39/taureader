@@ -142,6 +142,7 @@ export const th: Translation = {
     settings: 'การตั้งค่า',
     help: 'ความช่วยเหลือ',
     noHistory: 'No history',
+    historyPanel: 'ประวัติ',
   },
   menu: {
     file: 'ไฟล์(&F)',
@@ -281,5 +282,17 @@ export const th: Translation = {
       hoverPreviewTitle: 'ดูตัวอย่างแบบโฮเวอร์',
       hoverPreviewDesc: 'วางเมาส์บนรายการไฟล์เพื่อดูรูปย่อ เปิด/ปิดได้ที่ไอคอนแถบเครื่องมือ',
     },
+  },
+  history: {
+    title: 'ประวัติ',
+    today: 'วันนี้',
+    yesterday: 'เมื่อวาน',
+    thisWeek: 'สัปดาห์นี้',
+    lastWeek: 'สัปดาห์ที่แล้ว',
+    older: 'ก่อนหน้า',
+    clearAll: 'ลบทั้งหมด',
+    clearConfirm: 'ลบประวัติทั้งหมดหรือไม่?',
+    empty: 'ไม่มีประวัติ',
+    removeEntry: 'ลบประวัตินี้',
   },
 };
