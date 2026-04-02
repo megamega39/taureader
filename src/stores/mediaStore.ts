@@ -88,6 +88,7 @@ export const useMediaStore = create<MediaState>((set, get) => ({
   },
 
   setSelectedPath: (pathInput: string | null) => {
+    useLayoutStore.getState().resetRotation();
     const path = pathInput ? normalizePath(pathInput) : null;
     const entries = get().imageEntries;
     const visible = calcVisibleEntries(
@@ -163,7 +164,7 @@ export const useMediaStore = create<MediaState>((set, get) => ({
       // Preloading
       const allEntries = isImage ? get().imageEntries : navStore.entries;
       const pagesPerView = isImage ? get().getPagesPerView() : 1;
-      PrefetchService.startPrefetch(path as string, allEntries as any[], pagesPerView, () => !isCurrent());
+      PrefetchService.startPrefetch(path as string, allEntries as DirectoryEntry[], pagesPerView, () => !isCurrent());
     } catch (err) {
       if (isCurrent()) {
         appStore.setLoading(false);
@@ -358,9 +359,8 @@ async function loadImages(
   // Cache URLs for fast path next time
   urls.forEach((url, i) => { if (url) cacheStore.setMediaUrl(visiblePaths[i], url); });
 
-  // Pre-decode for smoother display
-  await Promise.all(urls.map(url => url ? MediaLoader.decodeImage(url) : Promise.resolve()));
-  if (!isCurrent()) return;
+  // Trigger decode for browser cache but don't block display
+  urls.forEach(url => { if (url) MediaLoader.decodeImage(url); });
 
   const nextPaths = visiblePaths as AnyPath[];
   useMediaStore.setState({

@@ -147,6 +147,90 @@ pub fn log_to_terminal(msg: String) {
     eprintln!("[Frontend] {}", msg);
 }
 
+/// Copy the current image to the Windows clipboard as a bitmap.
+#[tauri::command]
+pub async fn copy_image_to_clipboard(app: AppHandle, path: String) -> Result<()> {
+    // Read image data (supports both regular files and archive entries)
+    let data = get_media_data(app, path).await?;
+
+    // Decode image to RGBA
+    let img = image::load_from_memory(&data)
+        .map_err(|e| crate::error::AppError::Internal(format!("Image decode failed: {}", e)))?;
+    let rgba = img.to_rgba8();
+    let (width, height) = (rgba.width(), rgba.height());
+
+    // Convert to BGRA for Windows DIB
+    let mut bgra_pixels: Vec<u8> = Vec::with_capacity((width * height * 4) as usize);
+    for pixel in rgba.pixels() {
+        bgra_pixels.push(pixel[2]); // B
+        bgra_pixels.push(pixel[1]); // G
+        bgra_pixels.push(pixel[0]); // R
+        bgra_pixels.push(pixel[3]); // A
+    }
+
+    // Windows DIB is bottom-up, flip rows
+    let row_bytes = (width * 4) as usize;
+    let mut flipped = vec![0u8; bgra_pixels.len()];
+    for y in 0..height as usize {
+        let src_start = y * row_bytes;
+        let dst_start = (height as usize - 1 - y) * row_bytes;
+        flipped[dst_start..dst_start + row_bytes].copy_from_slice(&bgra_pixels[src_start..src_start + row_bytes]);
+    }
+
+    // Use Windows clipboard API
+    use windows::Win32::Foundation::*;
+    use windows::Win32::System::Memory::*;
+    use windows::Win32::System::DataExchange::*;
+    use windows::Win32::Graphics::Gdi::*;
+
+    unsafe {
+        let bih_size = std::mem::size_of::<BITMAPINFOHEADER>();
+        let total_size = bih_size + flipped.len();
+
+        let hmem = GlobalAlloc(GMEM_MOVEABLE, total_size)
+            .map_err(|e| crate::error::AppError::Internal(format!("GlobalAlloc failed: {}", e)))?;
+        let ptr = GlobalLock(hmem) as *mut u8;
+        if ptr.is_null() {
+            let _ = GlobalFree(hmem);
+            return Err(crate::error::AppError::Internal("GlobalLock failed".to_string()));
+        }
+
+        // Write BITMAPINFOHEADER
+        let bih = BITMAPINFOHEADER {
+            biSize: bih_size as u32,
+            biWidth: width as i32,
+            biHeight: height as i32,
+            biPlanes: 1,
+            biBitCount: 32,
+            biCompression: 0, // BI_RGB
+            biSizeImage: flipped.len() as u32,
+            biXPelsPerMeter: 0,
+            biYPelsPerMeter: 0,
+            biClrUsed: 0,
+            biClrImportant: 0,
+        };
+        std::ptr::copy_nonoverlapping(&bih as *const _ as *const u8, ptr, bih_size);
+        std::ptr::copy_nonoverlapping(flipped.as_ptr(), ptr.add(bih_size), flipped.len());
+
+        let _ = GlobalUnlock(hmem);
+
+        if !OpenClipboard(HWND(std::ptr::null_mut())).is_ok() {
+            let _ = GlobalFree(hmem);
+            return Err(crate::error::AppError::Internal("OpenClipboard failed".to_string()));
+        }
+        let _ = EmptyClipboard();
+        let result = SetClipboardData(8, HANDLE(hmem.0)); // 8 = CF_DIB
+        let _ = CloseClipboard();
+
+        if result.is_err() {
+            let _ = GlobalFree(hmem);
+            return Err(crate::error::AppError::Internal("SetClipboardData failed".to_string()));
+        }
+    }
+
+    Ok(())
+}
+
 /// Check if ffmpeg sidecar is available
 #[tauri::command]
 pub fn has_ffmpeg(app: AppHandle) -> bool {

@@ -246,12 +246,14 @@ export function FolderContextMenu({
             </div>
           ))}
           {categories.length > 0 && <div className="folder-context-menu-sep" />}
-          <div
-            className="folder-context-menu-item"
-            {...menuItemProps(handleAddAsCategory)}
-          >
-            <span className="folder-context-menu-item-label">{t('bookshelf.addAsCategory')}</span>
-          </div>
+          {!isArchive && (
+            <div
+              className="folder-context-menu-item"
+              {...menuItemProps(handleAddAsCategory)}
+            >
+              <span className="folder-context-menu-item-label">{t('bookshelf.addAsCategory')}</span>
+            </div>
+          )}
           <div
             className="folder-context-menu-item"
             {...menuItemProps(handleAddToNewBookshelf)}

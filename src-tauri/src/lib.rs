@@ -72,6 +72,7 @@ pub fn run() {
             commands::show_properties,
             commands::log_to_terminal,
             commands::get_media_data,
+            commands::copy_image_to_clipboard,
             commands::has_ffmpeg,
             commands::transcode_video,
             commands::add_history_entry,
@@ -81,6 +82,17 @@ pub fn run() {
             commands::delete_history_entry,
             menu::set_menu_visible
         ])
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                // Clean up all temp archive directories on exit
+                if let Ok(app_dir) = window.app_handle().path().app_data_dir() {
+                    let temp_base = app_dir.join("temp_archives");
+                    if temp_base.exists() {
+                        let _ = std::fs::remove_dir_all(&temp_base);
+                    }
+                }
+            }
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

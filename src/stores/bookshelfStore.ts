@@ -106,6 +106,10 @@ export const useBookshelfStore = create<BookshelfState>((set, get) => ({
   },
 
   addItem: (parentId, path, name, isArchive) => {
+    // 重複チェック: 同じカテゴリ内に同じpathがあればスキップ
+    const siblings = getChildrenOf(get().nodes, parentId);
+    if (siblings.some(n => n.type === 'item' && n.path === path)) return;
+
     const id = generateId();
     const newNode: BookshelfNode = { id, type: 'item', name, path, isArchive };
     set((s) => {

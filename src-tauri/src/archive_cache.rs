@@ -44,8 +44,8 @@ impl ArchiveCache {
     ) -> Result<std::sync::Arc<Mutex<ZipArchive<File>>>, String> {
         // Fast path: check cache under lock
         {
-            let handles = self.zip_handles.lock().unwrap();
-            let mut order = self.zip_order.lock().unwrap();
+            let handles = self.zip_handles.lock().map_err(|e| e.to_string())?;
+            let mut order = self.zip_order.lock().map_err(|e| e.to_string())?;
             if let Some(handle) = handles.get(path) {
                 if let Some(pos) = order.iter().position(|p| p == path) {
                     order.remove(pos);
@@ -62,8 +62,8 @@ impl ArchiveCache {
 
         // Insert under lock (double-check for race)
         {
-            let mut handles = self.zip_handles.lock().unwrap();
-            let mut order = self.zip_order.lock().unwrap();
+            let mut handles = self.zip_handles.lock().map_err(|e| e.to_string())?;
+            let mut order = self.zip_order.lock().map_err(|e| e.to_string())?;
             if let Some(existing) = handles.get(path) {
                 return Ok(existing.clone());
             }
@@ -85,8 +85,8 @@ impl ArchiveCache {
     ) -> Result<std::sync::Arc<Mutex<SevenZReader<File>>>, String> {
         // Fast path: check cache under lock
         {
-            let handles = self.sevenz_handles.lock().unwrap();
-            let mut order = self.sevenz_order.lock().unwrap();
+            let handles = self.sevenz_handles.lock().map_err(|e| e.to_string())?;
+            let mut order = self.sevenz_order.lock().map_err(|e| e.to_string())?;
             if let Some(handle) = handles.get(path) {
                 if let Some(pos) = order.iter().position(|p| p == path) {
                     order.remove(pos);
@@ -104,8 +104,8 @@ impl ArchiveCache {
 
         // Insert under lock (double-check for race)
         {
-            let mut handles = self.sevenz_handles.lock().unwrap();
-            let mut order = self.sevenz_order.lock().unwrap();
+            let mut handles = self.sevenz_handles.lock().map_err(|e| e.to_string())?;
+            let mut order = self.sevenz_order.lock().map_err(|e| e.to_string())?;
             if let Some(existing) = handles.get(path) {
                 return Ok(existing.clone());
             }
@@ -122,13 +122,13 @@ impl ArchiveCache {
     }
 
     pub fn get_cached_data(&self, path: &str) -> Option<Arc<Vec<u8>>> {
-        let data_cache = self.data_cache.lock().unwrap();
+        let data_cache = self.data_cache.lock().ok()?;
         data_cache.get(path).cloned()
     }
 
     pub fn add_cached_data(&self, path: String, data: Arc<Vec<u8>>) {
-        let mut data_cache = self.data_cache.lock().unwrap();
-        let mut data_order = self.data_order.lock().unwrap();
+        let Ok(mut data_cache) = self.data_cache.lock() else { return };
+        let Ok(mut data_order) = self.data_order.lock() else { return };
 
         if !data_cache.contains_key(&path) {
             data_order.push_back(path.clone());
@@ -145,7 +145,7 @@ impl ArchiveCache {
     pub fn get_temp_file_path(&self, archive_path: &str, inner_path: &str) -> Option<PathBuf> {
         // Check temp_dir (current active archive)
         {
-            let guard = self.temp_dir.lock().unwrap();
+            let guard = self.temp_dir.lock().ok()?;
             if let Some((cached_archive, temp_root)) = &*guard {
                 if cached_archive == archive_path {
                     let p = temp_root.join(inner_path.replace('/', "\\").trim_start_matches('\\'));
@@ -157,7 +157,7 @@ impl ArchiveCache {
         }
         // Fallback: check extraction_cache (LRU 20 archives)
         {
-            let cache = self.extraction_cache.lock().unwrap();
+            let cache = self.extraction_cache.lock().ok()?;
             if let Some(temp_root) = cache.get(archive_path) {
                 let p = temp_root.join(inner_path.replace('/', "\\").trim_start_matches('\\'));
                 if p.exists() && p.is_file() {
@@ -169,14 +169,13 @@ impl ArchiveCache {
     }
 
     pub fn set_temp_root(&self, archive_path: String, temp_root: PathBuf) {
-        let mut guard = self.temp_dir.lock().unwrap();
-        // Simple logic: if changing archive, we could clean up old one, but for now just update
+        let Ok(mut guard) = self.temp_dir.lock() else { return };
         *guard = Some((archive_path, temp_root));
     }
 
     pub fn get_extraction_path(&self, archive_path: &str) -> Option<PathBuf> {
-        let cache = self.extraction_cache.lock().unwrap();
-        let mut order = self.extraction_order.lock().unwrap();
+        let cache = self.extraction_cache.lock().ok()?;
+        let mut order = self.extraction_order.lock().ok()?;
         if let Some(path) = cache.get(archive_path).cloned() {
             if let Some(pos) = order.iter().position(|p| p == archive_path) {
                 order.remove(pos);
@@ -189,8 +188,8 @@ impl ArchiveCache {
     }
 
     pub fn set_extraction_path(&self, archive_path: String, temp_path: PathBuf) {
-        let mut cache = self.extraction_cache.lock().unwrap();
-        let mut order = self.extraction_order.lock().unwrap();
+        let Ok(mut cache) = self.extraction_cache.lock() else { return };
+        let Ok(mut order) = self.extraction_order.lock() else { return };
         if let Some(pos) = order.iter().position(|p| p == &archive_path) {
             order.remove(pos);
         }
@@ -198,7 +197,10 @@ impl ArchiveCache {
         cache.insert(archive_path.clone(), temp_path);
         while order.len() > self.max_extraction_cache {
             if let Some(oldest) = order.pop_front() {
-                cache.remove(&oldest);
+                if let Some(old_path) = cache.remove(&oldest) {
+                    // Clean up temp directory on LRU eviction
+                    let _ = std::fs::remove_dir_all(&old_path);
+                }
             }
         }
     }

@@ -1,13 +1,16 @@
 import { Result } from '../types/result';
 
+function safeParse(json: string | null): Record<string, unknown> {
+  if (!json) return {};
+  try { return JSON.parse(json); } catch { return {}; }
+}
+
 export const PersistenceAPI = {
   loadStore: async (): Promise<Result<Record<string, unknown>>> => {
-    const data = localStorage.getItem('taureader-store');
-    return { ok: true, data: data ? JSON.parse(data) : {} };
+    return { ok: true, data: safeParse(localStorage.getItem('taureader-store')) };
   },
   saveStore: async (data: Record<string, unknown>): Promise<Result<void>> => {
-    const existing = localStorage.getItem('taureader-store');
-    const store = existing ? JSON.parse(existing) : {};
+    const store = safeParse(localStorage.getItem('taureader-store'));
     localStorage.setItem('taureader-store', JSON.stringify({ ...store, ...data }));
     return { ok: true, data: undefined };
   },

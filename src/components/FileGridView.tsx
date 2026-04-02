@@ -69,10 +69,6 @@ const GridItem = React.memo(({ entry, isSelected, onSelect, onDoubleClick, onCon
 
   const handleMouseEnter = (ev: React.MouseEvent) => onMouseEnter(entry.path, ev);
 
-  useEffect(() => {
-    return () => {};
-  }, []);
-
   return (
     <div
       className={styles.gridItem}

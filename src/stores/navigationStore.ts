@@ -1,9 +1,173 @@
 import { create } from 'zustand';
 import { FileSystemAPI, HistoryAPI } from '../services/api';
 import { DirectoryEntry, HistoryEntry } from '../types';
-import { normalizePath, getParentPath, isArchiveOpened, ensureOpenedPath, splitArchivePath } from './viewerStore.utils';
+import { normalizePath, getParentPath, isArchiveOpened, isArchivePath, ensureOpenedPath, splitArchivePath, isVideoPath, isAudioPath } from './viewerStore.utils';
 
 const MAX_HISTORY = 30;
+
+// Pending target for folder nav: allows rapid key repeat to skip intermediate folders
+let pendingFolderTarget: FlatNavItem | null = null;
+let folderNavTimer: ReturnType<typeof setTimeout> | null = null;
+let pendingPathRaf: number | null = null;
+function debouncedFolderNav(target: FlatNavItem) {
+  pendingFolderTarget = target;
+  // Batch pendingPath updates to one per animation frame to avoid render thrashing
+  if (pendingPathRaf === null) {
+    pendingPathRaf = requestAnimationFrame(() => {
+      pendingPathRaf = null;
+      if (pendingFolderTarget) {
+        const destPath = (pendingFolderTarget.isArchive ? `${pendingFolderTarget.path}!` : pendingFolderTarget.path) as AnyPath;
+        useNavigationStore.setState({ pendingPath: destPath });
+      }
+    });
+  }
+  // Debounce the heavy loading until key repeat stops
+  if (folderNavTimer) clearTimeout(folderNavTimer);
+  folderNavTimer = setTimeout(() => {
+    folderNavTimer = null;
+    const t = pendingFolderTarget;
+    pendingFolderTarget = null;
+    if (t) {
+      const destPath = (t.isArchive ? `${t.path}!` : t.path) as AnyPath;
+      // Set currentPath so highlight doesn't jump back, clear pendingPath
+      useNavigationStore.setState({ currentPath: destPath, pendingPath: null });
+      const { loadDirectory } = useNavigationStore.getState();
+      loadDirectory(destPath, { pushHistory: true, skipReveal: true });
+    } else {
+      useNavigationStore.setState({ pendingPath: null });
+    }
+  }, 200);
+}
+
+/** Cached flat nav list with O(1) index lookup */
+interface FlatNavItem { path: string; pathLower: string; isArchive: boolean; prefix?: string }
+interface FlatNavCache { list: FlatNavItem[]; indexMap: Map<string, number> }
+
+function buildFlatNavCache(items: FlatNavItem[]): FlatNavCache {
+  const indexMap = new Map<string, number>();
+  for (let i = 0; i < items.length; i++) {
+    const pl = items[i].pathLower;
+    if (items[i].prefix) {
+      indexMap.set(`${items[i].prefix}:${pl}`, i);
+    }
+    // Also register without prefix (first-wins, for initial lookup when prefix is unknown)
+    if (!indexMap.has(pl)) {
+      indexMap.set(pl, i);
+    }
+  }
+  return { list: items, indexMap };
+}
+
+// --- Tree flat list ---
+let _flatTreeNav: FlatNavCache | null = null;
+let _flatTreeDeps: { treeChildren: unknown; expandedPaths: unknown; treeRoots: unknown; activePrefix: unknown } | null = null;
+
+function getFlatTreeNav(): FlatNavCache {
+  const tree = useTreeStore.getState();
+  const { treeChildren, expandedPaths, treeRoots } = tree;
+  const activePrefix = useLayoutStore.getState().activeTreePrefix;
+  if (_flatTreeNav && _flatTreeDeps &&
+      _flatTreeDeps.treeChildren === treeChildren &&
+      _flatTreeDeps.expandedPaths === expandedPaths &&
+      _flatTreeDeps.treeRoots === treeRoots &&
+      _flatTreeDeps.activePrefix === activePrefix) {
+    return _flatTreeNav;
+  }
+  const result: FlatNavItem[] = [];
+  const walk = (parentPath: string, prefix: string) => {
+    const normParent = normalizePath(parentPath);
+    const lookupPath = isArchivePath(normParent) && !isArchiveOpened(normParent)
+      ? normalizePath(normParent + '!') : normParent;
+    const children = treeChildren[lookupPath];
+    if (!children) return;
+    for (const child of children) {
+      const normPath = normalizePath(child.path);
+      const nodeKey = `${prefix}-${normPath}`;
+      const isArch = !!(child.isArchive ?? isArchivePath(normPath));
+      result.push({ path: normPath, pathLower: normPath.toLowerCase(), isArchive: isArch, prefix });
+      const isExpanded = expandedPaths[nodeKey]
+        || (isArch && expandedPaths[`${prefix}-${normPath}!`]);
+      if (isExpanded) walk(normPath, prefix);
+    }
+  };
+  const isFavMode = activePrefix === 'fav' || activePrefix === 'favorite';
+  if (isFavMode) {
+    // Favorites mode: favorites + their expanded children
+    const favorites = useFavoriteStore.getState().favorites;
+    for (const fav of favorites) {
+      const normPath = normalizePath(fav.path);
+      const nodeKey = `favorite-${normPath}`;
+      const isArch = isArchivePath(normPath);
+      result.push({ path: normPath, pathLower: normPath.toLowerCase(), isArchive: isArch, prefix: 'favorite' });
+      if (expandedPaths[nodeKey as string]) walk(normPath, 'favorite');
+    }
+  } else {
+    // Normal tree mode: root folders and their expanded children
+    for (const root of treeRoots) {
+      const normPath = normalizePath(root.path);
+      const isVirtual = normPath === 'pc' || normPath === 'network';
+      const prefix = normPath === 'pc' ? 'pc' : (normPath === 'network' ? 'network' : 'special');
+      const nodeKey = `${prefix}-${normPath}`;
+      if (!isVirtual) {
+        result.push({ path: normPath, pathLower: normPath.toLowerCase(), isArchive: false, prefix });
+      }
+      if (expandedPaths[nodeKey]) walk(normPath, prefix);
+    }
+  }
+  _flatTreeNav = buildFlatNavCache(result);
+  _flatTreeDeps = { treeChildren, expandedPaths, treeRoots, activePrefix };
+  return _flatTreeNav;
+}
+
+// --- Bookshelf flat list ---
+let _flatBookshelfNav: FlatNavCache | null = null;
+let _flatBookshelfDeps: { nodes: unknown; expandedIds: unknown } | null = null;
+
+function getFlatBookshelfNav(): FlatNavCache {
+  const { nodes, expandedIds } = useBookshelfStore.getState();
+  if (_flatBookshelfNav && _flatBookshelfDeps &&
+      _flatBookshelfDeps.nodes === nodes && _flatBookshelfDeps.expandedIds === expandedIds) {
+    return _flatBookshelfNav;
+  }
+  const result: FlatNavItem[] = [];
+  const walk = (list: BookshelfNode[]) => {
+    for (const n of list) {
+      if (n.type === 'item') {
+        const p = normalizePath(n.path);
+        result.push({ path: p, pathLower: p.toLowerCase(), isArchive: !!n.isArchive });
+      } else if (n.type === 'category') {
+        if (expandedIds.has(n.id)) walk(n.children);
+      }
+    }
+  };
+  walk(nodes);
+  _flatBookshelfNav = buildFlatNavCache(result);
+  _flatBookshelfDeps = { nodes, expandedIds };
+  return _flatBookshelfNav;
+}
+
+// --- History flat list ---
+let _flatHistoryNav: FlatNavCache | null = null;
+let _flatHistoryDeps: unknown = null;
+
+function getFlatHistoryNav(): FlatNavCache {
+  const entries = useHistoryPanelStore.getState().entries;
+  if (_flatHistoryNav && _flatHistoryDeps === entries) return _flatHistoryNav;
+  _flatHistoryNav = buildFlatNavCache(entries.map(e => {
+    const p = e.path.replace(/!$/, '');
+    return { path: p, pathLower: p.toLowerCase(), isArchive: e.entry_type === 'archive' };
+  }));
+  _flatHistoryDeps = entries;
+  return _flatHistoryNav;
+}
+
+/** Get cached flat nav for the currently active panel */
+function getCurrentFlatNav(): FlatNavCache {
+  const layout = useLayoutStore.getState();
+  if (layout.showHistoryPanel) return getFlatHistoryNav();
+  if (layout.showBookshelfPanel) return getFlatBookshelfNav();
+  return getFlatTreeNav();
+}
 
 function stripPathPrefix(p: string): string {
   for (const prefix of ['pc-', 'special-', 'favorite-', 'network-']) {
@@ -21,9 +185,15 @@ import { AnyPath } from '../types/paths';
 import { useAppStore } from './appStore';
 import { useSettingsStore } from './settingsStore';
 import { useTreeStore } from './treeStore';
+import { useLayoutStore } from './layoutStore';
+import { useHistoryPanelStore } from './historyPanelStore';
+import { useBookshelfStore, type BookshelfNode } from './bookshelfStore';
+import { useFavoriteStore } from './favoriteStore';
 
 export interface NavigationState {
   currentPath: AnyPath | null;
+  /** Lightweight pending path for highlight-only during key repeat (no side effects) */
+  pendingPath: AnyPath | null;
   entries: DirectoryEntry[];
   history: HistoryEntry[];
   historyIndex: number;
@@ -47,6 +217,7 @@ export interface NavigationState {
 }
 
 export const useNavigationStore = create<NavigationState>((set, get) => ({
+  pendingPath: null,
   currentPath: null,
   entries: [],
   history: [],
@@ -56,33 +227,34 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
   currentLoadId: 0,
 
   nextFolder: () => {
-    const { currentPath, loadDirectory } = get();
-    const tree = useTreeStore.getState();
-    if (!currentPath || !tree) return;
-    const parent = getParentPath(currentPath);
-    if (!parent) return;
-    const siblings = tree.treeChildren[parent] || [];
-    // Strip trailing "!" for archive paths to match tree entries
-    const normCurrent = normalizePath(currentPath).replace(/!$/, '');
-    const idx = siblings.findIndex((e: any) => normalizePath(e.path) === normCurrent);
-    if (idx >= 0 && idx < siblings.length - 1) {
-      const next = siblings[idx + 1];
-      loadDirectory(next.isArchive ? `${next.path}!` : next.path);
+    const { list, indexMap } = getCurrentFlatNav();
+    if (list.length === 0) return;
+    const pathLower = pendingFolderTarget
+      ? pendingFolderTarget.pathLower
+      : normalizePath(get().currentPath).replace(/!$/, '').toLowerCase();
+    const prefix = pendingFolderTarget?.prefix ?? useLayoutStore.getState().activeTreePrefix ?? undefined;
+    const idx = (prefix ? indexMap.get(`${prefix}:${pathLower}`) : undefined) ?? indexMap.get(pathLower);
+    if (idx !== undefined && idx < list.length - 1) {
+      debouncedFolderNav(list[idx + 1]);
+    } else if (idx === undefined && list.length > 0) {
+      // Current path not in list (e.g. bookshelf category selected) — start from first item
+      debouncedFolderNav(list[0]);
     }
   },
 
   prevFolder: () => {
-    const { currentPath, loadDirectory } = get();
-    const tree = useTreeStore.getState();
-    if (!currentPath || !tree) return;
-    const parent = getParentPath(currentPath);
-    if (!parent) return;
-    const siblings = tree.treeChildren[parent] || [];
-    const normCurrent = normalizePath(currentPath).replace(/!$/, '');
-    const idx = siblings.findIndex((e: any) => normalizePath(e.path) === normCurrent);
-    if (idx > 0) {
-      const prev = siblings[idx - 1];
-      loadDirectory(prev.isArchive ? `${prev.path}!` : prev.path);
+    const { list, indexMap } = getCurrentFlatNav();
+    if (list.length === 0) return;
+    const pathLower = pendingFolderTarget
+      ? pendingFolderTarget.pathLower
+      : normalizePath(get().currentPath).replace(/!$/, '').toLowerCase();
+    const prefix = pendingFolderTarget?.prefix ?? useLayoutStore.getState().activeTreePrefix ?? undefined;
+    const idx = (prefix ? indexMap.get(`${prefix}:${pathLower}`) : undefined) ?? indexMap.get(pathLower);
+    if (idx !== undefined && idx > 0) {
+      debouncedFolderNav(list[idx - 1]);
+    } else if (idx === undefined && list.length > 0) {
+      // Current path not in list — start from last item
+      debouncedFolderNav(list[list.length - 1]);
     }
   },
 
@@ -177,8 +349,9 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
       console.debug('[loadDirectory] stripped prefix', { original: path, cleaned: normPathNoPrefix });
     }
 
-    if (pushHistory && resolvedPath !== get().currentPath) {
-      const { history, historyIndex } = get();
+    const { history, historyIndex } = get();
+    const lastHistoryPath = historyIndex >= 0 && historyIndex < history.length ? history[historyIndex].path : null;
+    if (pushHistory && resolvedPath !== lastHistoryPath) {
       const newHistory = history.slice(0, historyIndex + 1);
       // 重複排除: 同じパスの古いエントリを削除
       const dupIdx = newHistory.findIndex(h => h.path === resolvedPath);
@@ -195,14 +368,16 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
                    strNorm === 'network' ? 'Network' :
                    (strNorm.split(/[/\\]/).pop() || strNorm).replace('!', '');
       newHistory.push({ path: resolvedPath, name, type });
-      // SQLite永続履歴に記録 (fire-and-forget)
-      HistoryAPI.addEntry(resolvedPath as string, name, type);
+      // SQLite永続履歴に記録 (書庫・動画・音声のみ、フォルダは記録しない)
+      if (type === 'archive' || isVideoPath(strNorm) || isAudioPath(strNorm)) {
+        HistoryAPI.addEntry(resolvedPath as string, name, type);
+      }
       if (newHistory.length > MAX_HISTORY) {
         newHistory.splice(0, newHistory.length - MAX_HISTORY);
       }
       set({ history: newHistory, historyIndex: newHistory.length - 1 });
     }
-    set({ currentPath: resolvedPath, entries: [] });
+    set({ currentPath: resolvedPath });
 
     try {
       const isArchive = isArchiveOpened(resolvedPath);
@@ -226,7 +401,7 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
         path: normalizePath(e.path) as AnyPath
       }));
       set({ entries, isLoading: false, error: null });
-      if (!skipReveal) await useTreeStore.getState().revealPath(resolvedPath);
+      if (!skipReveal) useTreeStore.getState().revealPath(resolvedPath);
     } catch (err) {
       if (get().currentLoadId !== loadId) return;
       set({ entries: [], isLoading: false, error: err instanceof Error ? err.message : String(err) });

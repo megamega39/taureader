@@ -60,7 +60,10 @@ export const FileIcon = React.memo(function FileIcon({
     // Check logical key cache (same ext or default folder)
     const logicalCached = iconCache.get(logicalKey);
     if (logicalCached) {
-      iconCache.set(fullKey, logicalCached);
+      // Only promote to fullKey when logicalKey is path-specific (uniqueIcon=true),
+      // otherwise a generic 'dir:__default__' icon would contaminate the fullKey
+      // and prevent uniqueIcon=true from fetching the correct icon later.
+      if (logicalKey === fullKey) iconCache.set(fullKey, logicalCached);
       setDataUrl(logicalCached);
       return;
     }
@@ -86,13 +89,13 @@ export const FileIcon = React.memo(function FileIcon({
 
     request.then((result) => {
       if (!cancelled && result) {
-        iconCache.set(fullKey, result);
+        if (logicalKey === fullKey) iconCache.set(fullKey, result);
         setDataUrl(result);
       }
     });
 
     return () => { cancelled = true; };
-  }, [path, iconSizeNum, variant, isDirectory]);
+  }, [path, iconSizeNum, variant, isDirectory, uniqueIcon]);
 
   const iconSize = size >= 20 ? 20 : 16;
 

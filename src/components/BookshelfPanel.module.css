@@ -1,6 +1,7 @@
 /* 本棚ノード用ラップ（tree-item-wrap を使わずグローバル border-left を回避） */
 .bookshelfNodeWrap {
   display: block;
+  scroll-margin-bottom: 22px;
 }
 
 /* 本棚専用のツリー線（1要素1線で重複・ずれを防止） */

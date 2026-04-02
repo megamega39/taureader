@@ -271,8 +271,8 @@ pub async fn handle_request<R: Runtime>(
         .to_string();
     let path_str = decoded_path.trim_start_matches('/').to_string();
 
-    // Security: reject directory traversal attempts
-    if path_str.contains("..") {
+    // Security: reject directory traversal attempts (check path components, not just substring)
+    if path_str.split(&['/', '\\']).any(|c| c == "..") {
         return tauri::http::Response::builder()
             .status(403)
             .body(b"Forbidden".to_vec())

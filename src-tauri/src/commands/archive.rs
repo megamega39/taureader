@@ -5,6 +5,8 @@ use tauri::{AppHandle, Manager};
 
 lazy_static! {
     static ref FULL_EXTRACT_RUNNING: AtomicBool = AtomicBool::new(false);
+    /// Cancel flag: set to true to abort the current background_full_extract
+    static ref FULL_EXTRACT_CANCEL: AtomicBool = AtomicBool::new(false);
 }
 
 /// Strip UI prefix (pc-, special-, favorite-, network-) only when result is an absolute path.
@@ -173,9 +175,23 @@ pub async fn prefetch_archive_entries(app: AppHandle, paths: Vec<String>) -> Res
         .and_then(|p| protocol::get_archive_parts(p).map(|(a, _)| a.to_string()))
         .unwrap_or_default();
 
-    if !current_archive.is_empty() && !FULL_EXTRACT_RUNNING.load(Ordering::Relaxed) {
+    if !current_archive.is_empty() {
+        // Cancel any running background extraction for a different archive
+        if FULL_EXTRACT_RUNNING.load(Ordering::Relaxed) {
+            FULL_EXTRACT_CANCEL.store(true, Ordering::Relaxed);
+        }
+
         if cache.get_extraction_path(&current_archive).is_none() {
+            // Wait briefly for previous extraction to finish cancelling
+            if FULL_EXTRACT_RUNNING.load(Ordering::Relaxed) {
+                for _ in 0..50 {
+                    if !FULL_EXTRACT_RUNNING.load(Ordering::Relaxed) { break; }
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+            }
+
             if FULL_EXTRACT_RUNNING.compare_exchange(false, true, Ordering::SeqCst, Ordering::Relaxed).is_ok() {
+                FULL_EXTRACT_CANCEL.store(false, Ordering::Relaxed);
                 let app_clone = app.clone();
                 let archive_owned = current_archive.clone();
                 tokio::spawn(async move {
@@ -288,11 +304,11 @@ pub async fn background_full_extract(app: AppHandle, archive_path: String) -> Re
     cache.set_temp_root(archive_path.clone(), temp_root.clone());
     cache.set_extraction_path(archive_path.clone(), temp_root.clone());
 
-    // Offload heavy extraction to blocking thread pool
+    // Offload heavy extraction to blocking thread pool with cancellation support
     let archive_path_clone = archive_path.clone();
     let temp_root_clone = temp_root.clone();
     tauri::async_runtime::spawn_blocking(move || {
-        archive::full_extract_to_temp(&archive_path_clone, &temp_root_clone)
+        archive::full_extract_to_temp(&archive_path_clone, &temp_root_clone, &FULL_EXTRACT_CANCEL)
     })
     .await
     .map_err(|e| crate::error::AppError::Internal(format!("spawn_blocking: {}", e)))??;

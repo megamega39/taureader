@@ -79,8 +79,10 @@ pub async fn get_thumbnail<R: Runtime>(
     use fast_image_resize as fr;
     use std::num::NonZeroU32;
 
-    let width = NonZeroU32::new(img.width()).unwrap();
-    let height = NonZeroU32::new(img.height()).unwrap();
+    let width = NonZeroU32::new(img.width())
+        .ok_or_else(|| AppError::Internal("Image has zero width".to_string()))?;
+    let height = NonZeroU32::new(img.height())
+        .ok_or_else(|| AppError::Internal("Image has zero height".to_string()))?;
 
     // Calculate thumbnail dimensions maintaining aspect ratio
     let (n_width, n_height) = if img.width() > img.height() {
@@ -91,8 +93,10 @@ pub async fn get_thumbnail<R: Runtime>(
     let n_width = std::cmp::max(1, n_width);
     let n_height = std::cmp::max(1, n_height);
 
-    let dst_width = NonZeroU32::new(n_width).unwrap();
-    let dst_height = NonZeroU32::new(n_height).unwrap();
+    let dst_width = NonZeroU32::new(n_width)
+        .ok_or_else(|| AppError::Internal("Thumbnail width is zero".to_string()))?;
+    let dst_height = NonZeroU32::new(n_height)
+        .ok_or_else(|| AppError::Internal("Thumbnail height is zero".to_string()))?;
 
     let src_image = fr::Image::from_vec_u8(
         width,

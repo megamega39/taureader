@@ -66,6 +66,11 @@ export function HelpModal({ onClose }: Props) {
         <div className={styles.shortcutItem}><kbd>B</kbd><span>{t('help.shortcuts.binding')}</span></div>
         <div className={styles.shortcutItem}><kbd>L</kbd> / <kbd>R</kbd><span>{t('help.shortcuts.bindingLR')}</span></div>
         <div className={styles.shortcutItem}><kbd>C</kbd><span>{t('help.shortcuts.toggleCatalog')}</span></div>
+        <div className={styles.shortcutItem}><kbd>F5</kbd><span>{t('help.shortcuts.refresh')}</span></div>
+        <div className={styles.shortcutItem}><kbd>Ctrl</kbd>+<kbd>C</kbd><span>{t('help.shortcuts.copyImage')}</span></div>
+        <div className={styles.shortcutItem}><kbd>Ctrl</kbd>+<kbd>R</kbd><span>{t('help.shortcuts.rotateCW')}</span></div>
+        <div className={styles.shortcutItem}><kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd><span>{t('help.shortcuts.rotateCCW')}</span></div>
+        <div className={styles.shortcutItem}><kbd>End</kbd><span>{t('help.shortcuts.toggleExpandFolder')}</span></div>
       </div>
 
       <h4 className={styles.shortcutCategory}>{t('help.shortcuts.fileCategory')}</h4>

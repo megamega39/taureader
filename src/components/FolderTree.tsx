@@ -19,6 +19,7 @@ interface FlatNode {
   id: string;
   name: string;
   path: string;
+  pathLower: string;
   depth: number;
   isDirectory: boolean;
   isArchive: boolean;
@@ -49,7 +50,9 @@ export function FolderTree() {
 
   const favorites = useFavoriteStore((s) => s.favorites);
 
-  const currentPath = useNavigationStore((s) => s.currentPath);
+  const rawCurrentPath = useNavigationStore((s) => s.currentPath);
+  const pendingPath = useNavigationStore((s) => s.pendingPath);
+  const currentPath = pendingPath ?? rawCurrentPath;
 
   const error = useAppStore((s) => s.error);
 
@@ -87,6 +90,7 @@ export function FolderTree() {
           id: nodeKey,
           name: child.name,
           path: normPath,
+          pathLower: normPath.toLowerCase(),
           depth,
           isDirectory: child.isDirectory,
           isArchive: isArch,
@@ -104,6 +108,7 @@ export function FolderTree() {
       id: 'favorite-header',
       name: t('tree.favorites'),
       path: 'favorites',
+      pathLower: 'favorites',
       depth: 0,
       isDirectory: true,
       isArchive: false,
@@ -120,8 +125,9 @@ export function FolderTree() {
           id: nodeKey,
           name: fav.name,
           path: normPath,
+          pathLower: normPath.toLowerCase(),
           depth: 1,
-          isDirectory: true,
+          isDirectory: !isArch,
           isArchive: isArch,
           prefix: 'favorite'
         });
@@ -143,6 +149,7 @@ export function FolderTree() {
         id: nodeKey,
         name: isVirtual ? t(`tree.${root.path}` as any) : t(`tree.folders.${root.name}` as any),
         path: normPath,
+        pathLower: normPath.toLowerCase(),
         depth: 0,
         isDirectory: true,
         isArchive: false,
@@ -161,7 +168,7 @@ export function FolderTree() {
   }, [treeRoots, treeChildren, expandedPaths, favorites, favExpanded, t]);
 
   const parentRef = useRef<HTMLDivElement>(null);
-  const ROW_HEIGHT = 22;
+  const ROW_HEIGHT = 20;
   const virtualizer = useVirtualizer({
     count: flatNodes.length,
     getScrollElement: () => parentRef.current,
@@ -273,6 +280,7 @@ export function FolderTree() {
 
   useEffect(() => {
     userHasManuallyScrolled.current = false;
+    lastProcessedSession.current = -1;
   }, [currentPath, currentLoadId]);
 
   // ツリーパネルが再表示された時にリビールを再実行させる
@@ -310,7 +318,7 @@ export function FolderTree() {
       if (idx >= 0) {
         const container = parentRef.current;
         if (container && container.offsetHeight > 0) {
-          const ROW_H = 22;
+          const ROW_H = ROW_HEIGHT;
           const targetTop = idx * ROW_H;
           const targetBottom = targetTop + ROW_H;
           const h = container.offsetHeight;
@@ -320,10 +328,8 @@ export function FolderTree() {
           if (targetTop < scrollTop + margin || targetBottom > viewBottom - margin) {
             isProgrammaticScroll.current = true;
             const targetScroll = Math.max(0, Math.min(targetTop - margin, container.scrollHeight - h));
-            container.scrollTop = targetScroll;
             virtualizer.scrollToOffset(targetScroll);
-            requestAnimationFrame(() => { isProgrammaticScroll.current = false; });
-            virtualizer.calculateRange();
+            setTimeout(() => { isProgrammaticScroll.current = false; }, 100);
           }
         }
         return;
@@ -337,39 +343,40 @@ export function FolderTree() {
 
     const normCurrent = normalizePath(currentPath).toLowerCase();
 
-    // Stop if we already successfullyReached the exact target for this navigation session
-    if (lastProcessedSession.current === currentLoadId) return;
-
-    const pathEquals = (nodePath: string, current: string) => {
-      const nNorm = normalizePath(nodePath).toLowerCase();
-      const cNorm = normalizePath(current).toLowerCase();
-      if (nNorm === cNorm) return true;
-      if (isArchivePath(nNorm as AnyPath) && cNorm === nNorm + '!') return true;
-      return false;
-    };
-
     const findBestIndex = () => {
-      // Priority 1: Exact match (includes archive: "path!" matches "path" when path is archive)
-      const exactMatches = flatNodes
-        .map((n, i) => ({ n, i }))
-        .filter(({ n }) => pathEquals(n.path, normCurrent));
+      // Priority 1: Exact match using pre-computed pathLower (O(n) but no normalizePath per iteration)
+      const matchesTarget = (pathLower: string, target: string) => {
+        if (pathLower === target) return true;
+        if (isArchivePath(pathLower as AnyPath) && target === pathLower + '!') return true;
+        return false;
+      };
 
-      if (exactMatches.length > 0) {
-        const priorityMatch = exactMatches.find(({ n }) => pathEquals(n.path, normCurrent) && n.prefix === activeTreePrefix);
-        return { index: priorityMatch ? priorityMatch.i : exactMatches[0].i, isExact: true };
+      let firstMatch = -1;
+      let prefixMatch = -1;
+      for (let i = 0; i < flatNodes.length; i++) {
+        if (matchesTarget(flatNodes[i].pathLower, normCurrent)) {
+          if (firstMatch < 0) firstMatch = i;
+          if (flatNodes[i].prefix === activeTreePrefix) { prefixMatch = i; break; }
+        }
+      }
+      if (firstMatch >= 0) {
+        return { index: prefixMatch >= 0 ? prefixMatch : firstMatch, isExact: true };
       }
 
       // Priority 2: Closest ancestor
       let parent = getParentPath(currentPath as AnyPath);
       while (parent) {
         const normParent = normalizePath(parent).toLowerCase();
-        const parentMatches = flatNodes
-          .map((n, i) => ({ n, i }))
-          .filter(({ n }) => pathEquals(n.path, normParent));
-
-        if (parentMatches.length > 0) {
-          const priorityMatch = parentMatches.find(({ n }) => pathEquals(n.path, normParent) && n.prefix === activeTreePrefix);
-          return { index: priorityMatch ? priorityMatch.i : parentMatches[0].i, isExact: false, path: normParent };
+        let firstParent = -1;
+        let prefixParent = -1;
+        for (let i = 0; i < flatNodes.length; i++) {
+          if (matchesTarget(flatNodes[i].pathLower, normParent)) {
+            if (firstParent < 0) firstParent = i;
+            if (flatNodes[i].prefix === activeTreePrefix) { prefixParent = i; break; }
+          }
+        }
+        if (firstParent >= 0) {
+          return { index: prefixParent >= 0 ? prefixParent : firstParent, isExact: false, path: normParent };
         }
         parent = getParentPath(parent);
       }
@@ -388,21 +395,22 @@ export function FolderTree() {
       const idx = result.index;
       const targetTop = idx * ROW_HEIGHT;
       const targetBottom = targetTop + ROW_HEIGHT;
-      const h = container.offsetHeight;
+      const h = container.clientHeight;
+      const scrollbarH = container.offsetHeight - container.clientHeight;
       const scrollTop = container.scrollTop;
       const viewTop = scrollTop;
-      const viewBottom = scrollTop + h;
-      const margin = ROW_HEIGHT;
-      if (targetTop >= viewTop - margin && targetBottom <= viewBottom + margin) return;
+      const viewBottom = scrollTop + h - scrollbarH;
+      if (targetTop >= viewTop && targetBottom <= viewBottom) return;
+      // Scroll direction: above viewport → show at top, below viewport → show at bottom
       const targetScroll = Math.max(0, Math.min(
-        targetTop + ROW_HEIGHT - h + margin,
+        targetTop < viewTop
+          ? targetTop
+          : targetTop + ROW_HEIGHT + scrollbarH - h,
         container.scrollHeight - h
       ));
       isProgrammaticScroll.current = true;
-      container.scrollTop = targetScroll;
       virtualizer.scrollToOffset(targetScroll);
-      requestAnimationFrame(() => { isProgrammaticScroll.current = false; });
-      virtualizer.calculateRange();
+      setTimeout(() => { isProgrammaticScroll.current = false; }, 100);
       if (result.isExact) {
         lastProcessedSession.current = currentLoadId;
         lastAttemptedAncestor.current = null;
@@ -416,8 +424,8 @@ export function FolderTree() {
       return () => clearTimeout(timer);
     }
 
-    const timer = setTimeout(performScroll, 50);
-    return () => clearTimeout(timer);
+    // Scroll immediately so key-repeat driven currentPath changes are visible
+    performScroll();
   }, [currentPath, currentLoadId, activeTreePrefix, virtualizer, flatNodes, isHydrated, isRestoring, selectedTreePath]);
 
   if (treeRoots.length === 0) {
@@ -441,20 +449,12 @@ export function FolderTree() {
           {(() => {
             const normCurrent = currentPath ? normalizePath(currentPath).toLowerCase() : null;
             const normSelected = selectedTreePath ? normalizePath(selectedTreePath).toLowerCase() : null;
-            const pathMatches = (nodePath: string, useSelected: boolean) => {
-              const n = normalizePath(nodePath).toLowerCase();
-              const target = useSelected ? normSelected : normCurrent;
-              if (!target) return false;
-              if (n === target) return true;
-              if (isArchivePath(n as AnyPath) && target === n + '!') return true;
-              return false;
-            };
 
             return virtualizer.getVirtualItems().map((vItem) => {
               const node = flatNodes[vItem.index];
-              const pathMatch = normSelected
-                ? pathMatches(node.path, true)
-                : (normCurrent ? pathMatches(node.path, false) : false);
+              const pl = node.pathLower;
+              const target = normSelected ?? normCurrent;
+              const pathMatch = target ? (pl === target || (isArchivePath(pl as AnyPath) && target === pl + '!')) : false;
               // Only highlight the node in the active tree prefix (avoid dual highlight on favorites + PC)
               const effectivePrefix = activeTreePrefix === 'fav' ? 'favorite' : activeTreePrefix;
               const isSelected = pathMatch && (!effectivePrefix || node.prefix === effectivePrefix);

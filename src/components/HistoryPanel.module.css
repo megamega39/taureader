@@ -1,8 +1,7 @@
 .headerWithActions {
   display: flex;
   align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .titleIcon {
@@ -51,6 +50,22 @@
   color: var(--text-secondary, #888);
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.filterInput {
+  flex: 1;
+  min-width: 60px;
+  padding: 2px 6px;
+  font-size: 11px;
+  font-family: inherit;
+  border: 1px solid var(--border-main, #ccc);
+  border-radius: 3px;
+  background: #fff;
+  outline: none;
+}
+
+.filterInput:focus {
+  border-color: var(--bg-selection, #0078d4);
 }
 
 .groupHeader {

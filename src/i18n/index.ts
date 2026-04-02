@@ -79,7 +79,7 @@ export function useTranslation() {
       setTData(translationCache[language]!);
       return;
     }
-    loadTranslation(language).then(setTData);
+    loadTranslation(language).then(setTData).catch(() => setTData(ja));
   }, [language]);
 
   const t = (path: string, data?: Record<string, unknown>): string => {

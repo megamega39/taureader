@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef, useEffect, memo } from 'react';
+import { useState, useCallback, useRef, useEffect, useMemo, memo } from 'react';
 import { useBookshelfStore, type BookshelfNode } from '../stores/bookshelfStore';
 import { useNavigationStore } from '../stores/navigationStore';
 import { SystemAPI } from '../services/api';
@@ -34,6 +34,43 @@ export const BookshelfPanel = memo(function BookshelfPanel() {
     findNode,
   } = useBookshelfStore();
   const loadDirectory = useNavigationStore((s) => s.loadDirectory);
+  const rawCurrentPath = useNavigationStore((s) => s.currentPath);
+  const pendingPath = useNavigationStore((s) => s.pendingPath);
+  const currentPath = pendingPath ?? rawCurrentPath;
+
+  // Pre-build path→id lookup map (rebuilt only when nodes change)
+  const pathToIdMap = useMemo(() => {
+    const map = new Map<string, string>();
+    const walk = (list: BookshelfNode[]) => {
+      for (const n of list) {
+        if (n.type === 'item') map.set(normalizePath(n.path).toLowerCase(), n.id);
+        else if (n.type === 'category') walk(n.children);
+      }
+    };
+    walk(nodes);
+    return map;
+  }, [nodes]);
+
+  // Sync selectedId with currentPath (only on actual navigation, not pendingPath)
+  useEffect(() => {
+    if (!rawCurrentPath) return;
+    const normCur = normalizePath(String(rawCurrentPath)).replace(/!$/, '').toLowerCase();
+    const matchId = pathToIdMap.get(normCur) ?? null;
+    if (matchId && matchId !== selectedId) {
+      setSelectedId(matchId);
+    }
+  }, [rawCurrentPath, pathToIdMap, selectedId, setSelectedId]);
+
+  // Auto-scroll to keep highlighted item visible (lightweight, no re-render)
+  useEffect(() => {
+    if (!currentPath) return;
+    const normCur = normalizePath(String(currentPath)).replace(/!$/, '').toLowerCase();
+    const matchId = pathToIdMap.get(normCur) ?? null;
+    if (matchId) {
+      const el = panelRef.current?.querySelector(`[data-bookshelf-id="${matchId}"]`);
+      if (el) el.scrollIntoView({ block: 'nearest' });
+    }
+  }, [currentPath, pathToIdMap]);
 
   const [editingId, setEditingId] = useState<string | null>(null);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
@@ -174,6 +211,8 @@ export const BookshelfPanel = memo(function BookshelfPanel() {
     [setSelectedId, loadDirectory]
   );
 
+  const normCurrentLower = currentPath ? normalizePath(String(currentPath)).replace(/!$/, '').toLowerCase() : null;
+
   const renderNode = (node: BookshelfNode, depth: number) => {
     if (node.type === 'category') {
       const isExpanded = expandedIds.has(node.id);
@@ -266,12 +305,15 @@ export const BookshelfPanel = memo(function BookshelfPanel() {
         </div>
       );
     } else {
-      const isSelected = selectedId === node.id;
+      const pathMatch = normCurrentLower ? normCurrentLower === normalizePath(node.path).toLowerCase() : false;
+      // When pendingPath is active, only use path-based highlight (not stale selectedId)
+      const isSelected = pendingPath ? pathMatch : (selectedId === node.id || pathMatch);
       return (
         <div
           key={node.id}
           className={styles.bookshelfNodeWrap}
           style={{ position: 'relative' }}
+          data-bookshelf-id={node.id}
         >
           <div
             className="tree-item"

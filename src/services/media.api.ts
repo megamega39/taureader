@@ -12,6 +12,7 @@ export const MediaAPI = {
   /** Get full-resolution URL (for zoom > 100%) */
   getFullResUrl: (vpath: string): string => constructMediaUrl(vpath),
   releaseMediaUrl: (_url: string) => { },
+  copyImageToClipboard: (path: string) => callTauri<void>('copy_image_to_clipboard', { path }),
   /** Pre-extract archive entries into data_cache for faster page switching */
   prefetchArchiveEntries: (paths: string[]) => {
     const archivePaths = paths.filter(p => p.includes('!'));

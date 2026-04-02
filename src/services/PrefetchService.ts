@@ -11,12 +11,15 @@ const LOOKBEHIND_MULTIPLIER = 2;
 
 export class PrefetchService {
   private static pendingTimers: ReturnType<typeof setTimeout>[] = [];
+  private static pendingIdleCallbacks: number[] = [];
   private static fullPrefetchId = 0;
 
   /** Cancel all pending prefetch timers and invalidate full prefetch */
   static cancelPrefetch() {
     for (const id of PrefetchService.pendingTimers) clearTimeout(id);
     PrefetchService.pendingTimers = [];
+    for (const id of PrefetchService.pendingIdleCallbacks) cancelIdleCallback(id);
+    PrefetchService.pendingIdleCallbacks = [];
     PrefetchService.fullPrefetchId++;
   }
 
@@ -141,7 +144,8 @@ export class PrefetchService {
         const wait = delayMs + i * 80;
         const timerId = setTimeout(() => {
           if (typeof requestIdleCallback === 'function') {
-            requestIdleCallback(() => loadBatch(batch), { timeout: 2000 });
+            const idleId = requestIdleCallback(() => loadBatch(batch), { timeout: 2000 });
+            PrefetchService.pendingIdleCallbacks.push(idleId);
           } else {
             loadBatch(batch);
           }

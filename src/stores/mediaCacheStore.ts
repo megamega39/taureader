@@ -44,6 +44,9 @@ export const useMediaCacheStore = create<MediaCacheState>((set, get) => ({
     img.onload = () => {
       get().setImageDimensions(path, { w: img.naturalWidth, h: img.naturalHeight });
     };
+    img.onerror = () => {
+      // Silently ignore decode failures (broken/unsupported images)
+    };
     img.src = url;
   },
 

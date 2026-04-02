@@ -202,8 +202,10 @@ impl<'a> ArchiveProvider for RarProvider<'a> {
         // 1. Check if already extracted (full extract cache or previous single extract)
         if let Some(cached_temp) = cache.get_extraction_path(self.path) {
             let p = cached_temp.join(norm);
-            if p.exists() {
-                return Ok(std::fs::read(p)?);
+            match std::fs::read(&p) {
+                Ok(data) => return Ok(data),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+                Err(e) => return Err(e.into()),
             }
         }
 
@@ -212,10 +214,13 @@ impl<'a> ArchiveProvider for RarProvider<'a> {
         let temp_dir = std::env::temp_dir().join(format!("tr_{}", &temp_hash[..8]));
         if extract_single_via_7z(self.path, norm, &temp_dir).is_ok() {
             let p = temp_dir.join(norm);
-            if p.exists() {
-                // Set extraction path so future reads find files here
-                cache.set_extraction_path(self.path.to_string(), temp_dir);
-                return Ok(std::fs::read(p)?);
+            match std::fs::read(&p) {
+                Ok(data) => {
+                    cache.set_extraction_path(self.path.to_string(), temp_dir);
+                    return Ok(data);
+                },
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+                Err(e) => return Err(e.into()),
             }
         }
 
@@ -225,10 +230,7 @@ impl<'a> ArchiveProvider for RarProvider<'a> {
         extract_via_7z(self.path, &temp_dir)?;
         cache.set_extraction_path(self.path.to_string(), temp_dir.clone());
         let p = temp_dir.join(norm);
-        if p.exists() {
-            return Ok(std::fs::read(p)?);
-        }
-        Err(AppError::NotFound(inner_path.to_string()))
+        std::fs::read(&p).map_err(|_| AppError::NotFound(inner_path.to_string()))
     }
 
     fn read_range(
@@ -494,13 +496,15 @@ pub fn read_entry_range(
     get_provider(archive_path)?.read_range(inner_path, cache, offset, length)
 }
 
-pub fn full_extract_to_temp(archive_path: &str, temp_root: &Path) -> Result<()> {
+pub fn full_extract_to_temp(archive_path: &str, temp_root: &Path, cancel: &std::sync::atomic::AtomicBool) -> Result<()> {
+    use std::sync::atomic::Ordering::Relaxed;
     let lower = archive_path.to_lowercase();
     if lower.ends_with(".zip") || lower.ends_with(".cbz") {
         let file = std::fs::File::open(archive_path)?;
         let mut archive =
             zip::ZipArchive::new(file).map_err(|e| AppError::Archive(e.to_string()))?;
         for i in 0..archive.len() {
+            if cancel.load(Relaxed) { return Ok(()); }
             let mut file = archive
                 .by_index(i)
                 .map_err(|e| AppError::Archive(e.to_string()))?;
@@ -516,9 +520,12 @@ pub fn full_extract_to_temp(archive_path: &str, temp_root: &Path) -> Result<()> 
             }
         }
     } else if lower.ends_with(".7z") || lower.ends_with(".7zip") {
+        // 7z library doesn't support cancellation, but check before starting
+        if cancel.load(Relaxed) { return Ok(()); }
         sevenz_rust::decompress_file(archive_path, temp_root)
             .map_err(|e| AppError::Archive(e.to_string()))?;
     } else if lower.ends_with(".rar") || lower.ends_with(".cbr") {
+        if cancel.load(Relaxed) { return Ok(()); }
         extract_via_7z(archive_path, temp_root)?;
     } else {
         return Err(AppError::Unsupported(archive_path.to_string()));

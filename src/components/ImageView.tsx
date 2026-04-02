@@ -1,6 +1,7 @@
 import { memo } from 'react';
 import styles from './MediaView.module.css';
 import { useSettingsStore } from '../stores/settingsStore';
+import { useLayoutStore } from '../stores/layoutStore';
 
 interface ImageViewProps {
   srcs: (string | null)[];
@@ -13,10 +14,14 @@ export const ImageView = memo(({ srcs, alt, onDimensions, paths }: ImageViewProp
   const validSrcs = srcs.filter((s): s is string => !!s);
 
   const scaleMode = useSettingsStore((s) => s.scaleMode);
+  const imageRotation = useLayoutStore((s) => s.imageRotation);
   const isSpread = validSrcs.length > 1;
 
   return (
-    <div className={`${styles.imageView} ${isSpread ? styles.imageViewSpread : styles.imageViewSingle} ${styles[`scale-${scaleMode}`] || ''}`}>
+    <div
+      className={`${styles.imageView} ${isSpread ? styles.imageViewSpread : styles.imageViewSingle} ${styles[`scale-${scaleMode}`] || ''}`}
+      style={imageRotation ? { transform: `rotate(${imageRotation}deg)` } : undefined}
+    >
       {validSrcs.map((src, i) => {
         const path = paths?.[i] || src;
         // Use index as key to ensure DOM is reused during src changes, preventing flicker

@@ -3,6 +3,7 @@ import { useVirtualizer } from '@tanstack/react-virtual';
 import { History, Trash2 } from 'lucide-react';
 import { useHistoryPanelStore } from '../stores/historyPanelStore';
 import { useNavigationStore } from '../stores/navigationStore';
+import { useLayoutStore } from '../stores/layoutStore';
 import { useTranslation } from '../i18n';
 import { confirmDialog, FileSystemAPI } from '../services/api';
 import { FileIcon } from './FileIcon';
@@ -42,39 +43,51 @@ function formatTime(timestamp: number): string {
   return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-const ROW_HEIGHT = 22;
+const ROW_HEIGHT = 20;
 
 export const HistoryPanel = memo(function HistoryPanel() {
   const { t } = useTranslation();
   const { entries, isLoading, hasMore, loadInitial, loadMore, clearAll, removeEntry } = useHistoryPanelStore();
   const loadDirectory = useNavigationStore((s) => s.loadDirectory);
-  const currentPath = useNavigationStore((s) => s.currentPath);
+  const rawCurrentPath = useNavigationStore((s) => s.currentPath);
+  const pendingPath = useNavigationStore((s) => s.pendingPath);
+  const currentPath = pendingPath ?? rawCurrentPath;
   const scrollRef = useRef<HTMLDivElement>(null);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; entry: DbHistoryEntry } | null>(null);
   const [editingPath, setEditingPath] = useState<string | null>(null);
+  const [historyFilter, setHistoryFilter] = useState('');
 
   useEffect(() => {
     loadInitial();
   }, [loadInitial]);
 
-  // Refresh history when navigating to a new path (so new entries appear)
+  // Refresh history when navigating to a new path (skip while history panel is active to preserve order)
+  const showHistoryPanel = useLayoutStore((s) => s.showHistoryPanel);
   useEffect(() => {
-    if (currentPath) loadInitial();
-  }, [currentPath]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!rawCurrentPath || showHistoryPanel) return;
+    const timer = setTimeout(() => loadInitial(), 300);
+    return () => clearTimeout(timer);
+  }, [rawCurrentPath, showHistoryPanel]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const flatItems = useMemo<FlatItem[]>(() => {
+  const { flatItems, entryIndexMap } = useMemo(() => {
     const items: FlatItem[] = [];
+    const indexMap = new Map<string, number>();
+    const filterLower = historyFilter.toLowerCase();
     let lastGroup = '';
     for (const entry of entries) {
+      if (filterLower && !entry.name.toLowerCase().includes(filterLower)) continue;
       const group = getDateGroup(entry.last_accessed, t);
       if (group !== lastGroup) {
         items.push({ kind: 'header', label: group });
         lastGroup = group;
       }
+      const idx = items.length;
       items.push({ kind: 'entry', entry });
+      const key = entry.path.replace(/!$/, '').toLowerCase();
+      if (!indexMap.has(key)) indexMap.set(key, idx);
     }
-    return items;
-  }, [entries, t]);
+    return { flatItems: items, entryIndexMap: indexMap };
+  }, [entries, t, historyFilter]);
 
   const virtualizer = useVirtualizer({
     count: flatItems.length,
@@ -82,6 +95,39 @@ export const HistoryPanel = memo(function HistoryPanel() {
     estimateSize: () => ROW_HEIGHT,
     overscan: 10,
   });
+
+  // Track manual scrolling to avoid fighting with user
+  const userScrolled = useRef(false);
+  const isProgrammaticScroll = useRef(false);
+  useEffect(() => { userScrolled.current = false; }, [currentPath]);
+  const handleHistoryScroll = useCallback(() => {
+    if (!isProgrammaticScroll.current) userScrolled.current = true;
+  }, []);
+
+  // Auto-scroll to keep highlighted entry visible (only when currentPath changes)
+  useEffect(() => {
+    if (!currentPath || userScrolled.current) return;
+    const normCur = String(currentPath).replace(/!$/, '').toLowerCase();
+    const idx = entryIndexMap.get(normCur);
+    if (idx === undefined) return;
+    const container = scrollRef.current;
+    if (!container || container.offsetHeight <= 0) return;
+    const targetTop = idx * ROW_HEIGHT;
+    const targetBottom = targetTop + ROW_HEIGHT;
+    const h = container.clientHeight;
+    const scrollTop = container.scrollTop;
+    if (targetTop >= scrollTop && targetBottom <= scrollTop + h) return;
+    const targetScroll = Math.max(0, Math.min(
+      targetTop < scrollTop
+        ? targetTop
+        : targetTop + ROW_HEIGHT - h,
+      container.scrollHeight - h
+    ));
+    isProgrammaticScroll.current = true;
+    container.scrollTop = targetScroll;
+    virtualizer.scrollToOffset(targetScroll);
+    setTimeout(() => { isProgrammaticScroll.current = false; }, 100);
+  }, [currentPath, entryIndexMap]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleScroll = useCallback(() => {
     const el = scrollRef.current;
@@ -104,7 +150,7 @@ export const HistoryPanel = memo(function HistoryPanel() {
       const path = entry.entry_type === 'archive' && !entry.path.endsWith('!')
         ? entry.path + '!'
         : entry.path;
-      loadDirectory(path as AnyPath);
+      loadDirectory(path as AnyPath, { pushHistory: false });
     },
     [loadDirectory]
   );
@@ -143,23 +189,28 @@ export const HistoryPanel = memo(function HistoryPanel() {
       <div className={`folder-tree-header ${styles.headerWithActions}`}>
         <History size={18} className={styles.titleIcon} />
         <span>{t('history.title')}</span>
-        <div className={styles.headerActions}>
-          <button
-            className={styles.actionBtn}
-            onClick={handleClearAll}
-            disabled={entries.length === 0}
-            title={t('history.clearAll')}
-          >
-            <Trash2 size={14} />
-            <span>{t('history.clearAll')}</span>
-          </button>
-        </div>
+        <button
+          className={styles.actionBtn}
+          onClick={handleClearAll}
+          disabled={entries.length === 0}
+          title={t('history.clearAll')}
+        >
+          <Trash2 size={14} />
+          <span>{t('history.clearAll')}</span>
+        </button>
+        <input
+          className={styles.filterInput}
+          type="text"
+          placeholder={t('fileList.filter')}
+          value={historyFilter}
+          onChange={(e) => setHistoryFilter(e.target.value)}
+        />
       </div>
       <div
         ref={scrollRef}
         className="folder-tree-content"
         style={{ flex: 1, overflow: 'auto', minHeight: 0 }}
-        onScroll={handleScroll}
+        onScroll={() => { handleScroll(); handleHistoryScroll(); }}
       >
         {entries.length === 0 && !isLoading ? (
           <div className="folder-tree-empty">{t('history.empty')}</div>

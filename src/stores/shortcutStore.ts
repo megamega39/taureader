@@ -23,7 +23,12 @@ export type ShortcutAction =
   | 'zoomIn'
   | 'zoomOut'
   | 'zoomReset'
-  | 'zoomFit';
+  | 'zoomFit'
+  | 'refresh'
+  | 'copyImage'
+  | 'rotateCW'
+  | 'rotateCCW'
+  | 'toggleExpandFolder';
 
 export interface ShortcutConfig {
   keys: string[];
@@ -39,10 +44,10 @@ interface ShortcutState {
 const DEFAULT_SHORTCUTS: Record<ShortcutAction, string[]> = {
   prevPage: ['z', 'backspace', 'arrowleft', 'shift+ '],
   nextPage: ['x', ' ', 'enter', 'arrowright'],
-  prevFolder: ['pageup'],
-  nextFolder: ['pagedown'],
+  prevFolder: ['pageup', 'arrowup'],
+  nextFolder: ['pagedown', 'arrowdown'],
   firstPage: ['home'],
-  lastPage: ['end'],
+  lastPage: [],
   goUp: ['u', 'alt+arrowup'],
   goBack: ['alt+arrowleft'],
   goForward: ['alt+arrowright'],
@@ -59,6 +64,11 @@ const DEFAULT_SHORTCUTS: Record<ShortcutAction, string[]> = {
   zoomOut: ['ctrl+-'],
   zoomReset: ['ctrl+0'],
   zoomFit: ['w', 'ctrl+shift+0'],
+  refresh: ['f5'],
+  copyImage: ['ctrl+c'],
+  rotateCW: ['ctrl+r'],
+  rotateCCW: ['ctrl+shift+r'],
+  toggleExpandFolder: ['end'],
 };
 
 export const ACTION_LABELS: Record<ShortcutAction, string> = {
@@ -84,6 +94,11 @@ export const ACTION_LABELS: Record<ShortcutAction, string> = {
   zoomOut: '縮小',
   zoomReset: '等倍表示',
   zoomFit: 'ウィンドウに合わせる',
+  refresh: '更新',
+  copyImage: '画像をコピー',
+  rotateCW: '時計回り回転',
+  rotateCCW: '反時計回り回転',
+  toggleExpandFolder: 'フォルダ展開/折りたたみ',
 };
 
 const validActions = new Set(Object.keys(DEFAULT_SHORTCUTS));

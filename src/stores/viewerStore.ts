@@ -159,10 +159,12 @@ function initStoreSubscriptions() {
   });
 
   // Directory load result -> Sync tree & media stores
+  let lastSyncedLoadId = -1;
   useNavigationStore.subscribe((state, prevState) => {
     if (state.entries !== prevState.entries && state.currentPath) {
       const { entries, currentPath } = state;
-      const pathChanged = currentPath !== prevState.currentPath;
+      const pathChanged = state.currentLoadId !== lastSyncedLoadId;
+      lastSyncedLoadId = state.currentLoadId;
 
       // Sync Tree: only on path change or full reload (not on removeEntry)
       if (pathChanged) {
@@ -194,6 +196,15 @@ function initStoreSubscriptions() {
               }
         );
       }
+    }
+  });
+
+  // Flush debounced save on app close to prevent data loss
+  window.addEventListener('beforeunload', () => {
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+      saveViewerToStorage();
     }
   });
 

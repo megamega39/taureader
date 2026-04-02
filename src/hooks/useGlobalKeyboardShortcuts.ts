@@ -4,6 +4,8 @@ import { useMediaStore } from '../stores/mediaStore';
 import { useSettingsStore } from '../stores/settingsStore';
 import { useLayoutStore } from '../stores/layoutStore';
 import { useShortcutStore, ShortcutAction } from '../stores/shortcutStore';
+import { useTreeStore } from '../stores/treeStore';
+import { MediaAPI } from '../services/api';
 
 export function useGlobalKeyboardShortcuts(
   handleToggleFullscreen: () => void,
@@ -81,6 +83,25 @@ export function useGlobalKeyboardShortcuts(
           layout.zoomFit();
           settings.setScaleMode('fit-window');
           break;
+        case 'refresh': nav.refresh(); break;
+        case 'copyImage': {
+          const selectedPath = media.selectedPath;
+          if (selectedPath && media.mediaType === 'image') {
+            MediaAPI.copyImageToClipboard(String(selectedPath));
+          }
+          break;
+        }
+        case 'rotateCW': layout.rotateCW(); break;
+        case 'rotateCCW': layout.rotateCCW(); break;
+        case 'toggleExpandFolder': {
+          const cp = nav.currentPath;
+          if (cp) {
+            const prefix = layout.activeTreePrefix || 'pc';
+            const nodeId = `${prefix}-${cp}`;
+            useTreeStore.getState().toggleExpand(nodeId);
+          }
+          break;
+        }
         default: break; // 旧データの toggleSlideshow 等を無視
       }
     };

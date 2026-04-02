@@ -55,6 +55,12 @@ interface LayoutState {
   showHistoryPanel: boolean;
   toggleHistoryPanel: () => void;
 
+  // Image rotation (temporary, 0/90/180/270)
+  imageRotation: number;
+  rotateCW: () => void;
+  rotateCCW: () => void;
+  resetRotation: () => void;
+
   // Hover Preview
   showHoverPreview: boolean;
   toggleHoverPreview: () => void;
@@ -154,6 +160,11 @@ export const useLayoutStore = create<LayoutState & { _lastExpandedWidth?: number
   hoveredPath: null,
   hoveredPosition: null,
   setHoveredItem: (path, pos) => set({ hoveredPath: path, hoveredPosition: pos ?? null }),
+
+  imageRotation: 0,
+  rotateCW: () => set((s) => ({ imageRotation: (s.imageRotation + 90) % 360 })),
+  rotateCCW: () => set((s) => ({ imageRotation: (s.imageRotation + 270) % 360 })),
+  resetRotation: () => set({ imageRotation: 0 }),
 
   showBookshelfPanel: false,
   toggleBookshelfPanel: () => set((s) => ({ showBookshelfPanel: !s.showBookshelfPanel, showHistoryPanel: false })),
