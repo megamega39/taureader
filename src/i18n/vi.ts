@@ -46,6 +46,11 @@ export const vi: Translation = {
     header: 'Thư mục',
     empty: 'Không có thư mục',
     folders: { Desktop: 'Màn hình', Documents: 'Tài liệu', Downloads: 'Tải xuống', Pictures: 'Hình ảnh', Videos: 'Video' },
+    sort: 'Sắp xếp',
+    sortByName: 'Tên',
+    sortBySize: 'Kích thước',
+    sortByType: 'Loại',
+    sortByDate: 'Ngày sửa đổi',
   },
   settings: {
     title: 'Cài đặt',
@@ -227,7 +232,7 @@ export const vi: Translation = {
   },
   help: {
     title: 'Hướng dẫn TauReader',
-    tabs: { basics: 'Cơ bản', shortcuts: 'Phím tắt', features: 'Tính năng' },
+    tabs: { basics: 'Cơ bản', shortcuts: 'Phím tắt', features: 'Tính năng', about: 'Giới thiệu' },
     basics: {
       mouse: 'Thao tác chuột',
       clickLabel: 'Nhấp',
@@ -291,6 +296,12 @@ export const vi: Translation = {
       videoDesc: 'Play video and audio files directly. Unsupported codecs are transcoded via FFmpeg.',
       hoverPreviewTitle: 'Xem trước khi rê chuột',
       hoverPreviewDesc: 'Rê chuột lên danh sách để xem hình thu nhỏ. Bật/tắt qua biểu tượng thanh công cụ.',
+    },
+    about: {
+      description: 'Trình xem ảnh, video và âm thanh',
+      techStack: 'Công nghệ',
+      author: 'Tác giả',
+      license: 'Giấy phép',
     },
   },
   history: {

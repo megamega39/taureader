@@ -46,6 +46,11 @@ export const es: Translation = {
     header: 'Carpetas',
     empty: 'Sin carpetas',
     folders: { Desktop: 'Escritorio', Documents: 'Documentos', Downloads: 'Descargas', Pictures: 'Imágenes', Videos: 'Vídeos' },
+    sort: 'Ordenar',
+    sortByName: 'Nombre',
+    sortBySize: 'Tamaño',
+    sortByType: 'Tipo',
+    sortByDate: 'Fecha de modificación',
   },
   settings: {
     title: 'Configuración',
@@ -227,7 +232,7 @@ export const es: Translation = {
   },
   help: {
     title: 'Guía de TauReader',
-    tabs: { basics: 'Básico', shortcuts: 'Atajos', features: 'Funciones' },
+    tabs: { basics: 'Básico', shortcuts: 'Atajos', features: 'Funciones', about: 'Acerca de' },
     basics: {
       mouse: 'Operaciones del ratón',
       clickLabel: 'Clic',
@@ -291,6 +296,12 @@ export const es: Translation = {
       videoDesc: 'Play video and audio files directly. Unsupported codecs are transcoded via FFmpeg.',
       hoverPreviewTitle: 'Vista previa al pasar',
       hoverPreviewDesc: 'Pase el ratón sobre la lista para ver miniatura. Toggle en barra de herramientas.',
+    },
+    about: {
+      description: 'Visor de imágenes, vídeo y audio',
+      techStack: 'Tecnología',
+      author: 'Autor',
+      license: 'Licencia',
     },
   },
   history: {

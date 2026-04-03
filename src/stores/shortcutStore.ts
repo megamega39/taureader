@@ -68,7 +68,7 @@ const DEFAULT_SHORTCUTS: Record<ShortcutAction, string[]> = {
   copyImage: ['ctrl+c'],
   rotateCW: ['ctrl+r'],
   rotateCCW: ['ctrl+shift+r'],
-  toggleExpandFolder: ['end'],
+  toggleExpandFolder: ['enter'],
 };
 
 export const ACTION_LABELS: Record<ShortcutAction, string> = {

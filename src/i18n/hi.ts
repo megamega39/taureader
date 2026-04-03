@@ -46,6 +46,11 @@ export const hi: Translation = {
     header: 'फ़ोल्डर',
     empty: 'कोई फ़ोल्डर नहीं',
     folders: { Desktop: 'डेस्कटॉप', Documents: 'दस्तावेज़', Downloads: 'डाउनलोड', Pictures: 'चित्र', Videos: 'वीडियो' },
+    sort: 'क्रमबद्ध करें',
+    sortByName: 'नाम',
+    sortBySize: 'आकार',
+    sortByType: 'प्रकार',
+    sortByDate: 'संशोधित तिथि',
   },
   settings: {
     title: 'सेटिंग्स',
@@ -227,7 +232,7 @@ export const hi: Translation = {
   },
   help: {
     title: 'TauReader उपयोगकर्ता गाइड',
-    tabs: { basics: 'मूल बातें', shortcuts: 'शॉर्टकट', features: 'विशेषताएं' },
+    tabs: { basics: 'मूल बातें', shortcuts: 'शॉर्टकट', features: 'विशेषताएं', about: 'इस ऐप के बारे में' },
     basics: {
       mouse: 'माउस संचालन',
       clickLabel: 'क्लिक',
@@ -291,6 +296,12 @@ export const hi: Translation = {
       videoDesc: 'Play video and audio files directly. Unsupported codecs are transcoded via FFmpeg.',
       hoverPreviewTitle: 'होवर प्रिव्यू',
       hoverPreviewDesc: 'फाइल सूची पर होवर करने से थंबनेल दिखता है। टूलबार आइकन से चालू/बंद।',
+    },
+    about: {
+      description: 'छवि, वीडियो और ऑडियो व्यूअर',
+      techStack: 'तकनीक',
+      author: 'लेखक',
+      license: 'लाइसेंस',
     },
   },
   history: {

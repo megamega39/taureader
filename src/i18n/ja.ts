@@ -50,6 +50,11 @@ export const ja = {
       Pictures: 'ピクチャ',
       Videos: 'ビデオ',
     },
+    sort: 'ソート',
+    sortByName: '名前',
+    sortBySize: 'サイズ',
+    sortByType: '種類',
+    sortByDate: '更新日時',
   },
   settings: {
     title: '設定',
@@ -235,6 +240,7 @@ export const ja = {
       basics: '基本操作',
       shortcuts: 'ショートカット',
       features: '便利な機能',
+      about: 'このアプリについて',
     },
     basics: {
       mouse: 'マウス操作',
@@ -299,6 +305,12 @@ export const ja = {
       videoDesc: 'H.264動画やMP3/AAC等の音声ファイルを直接再生できます。非対応コーデックはFFmpegで自動トランスコードされます。',
       hoverPreviewTitle: 'ホバープレビュー',
       hoverPreviewDesc: 'ファイルリスト上でマウスをかざすと、サムネイルのプレビューが表示されます（ツールバーのアイコンでオン/オフ可能）。',
+    },
+    about: {
+      description: '画像・動画・音声ビューア',
+      techStack: '技術スタック',
+      author: '作者',
+      license: 'ライセンス',
     },
   },
   history: {

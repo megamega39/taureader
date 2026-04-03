@@ -46,6 +46,11 @@ export const id: Translation = {
     header: 'Folder',
     empty: 'Tidak ada folder',
     folders: { Desktop: 'Desktop', Documents: 'Dokumen', Downloads: 'Unduhan', Pictures: 'Gambar', Videos: 'Video' },
+    sort: 'Urutkan',
+    sortByName: 'Nama',
+    sortBySize: 'Ukuran',
+    sortByType: 'Jenis',
+    sortByDate: 'Tanggal diubah',
   },
   settings: {
     title: 'Pengaturan',
@@ -227,7 +232,7 @@ export const id: Translation = {
   },
   help: {
     title: 'Panduan TauReader',
-    tabs: { basics: 'Dasar', shortcuts: 'Pintasan', features: 'Fitur' },
+    tabs: { basics: 'Dasar', shortcuts: 'Pintasan', features: 'Fitur', about: 'Tentang' },
     basics: {
       mouse: 'Operasi mouse',
       clickLabel: 'Klik',
@@ -291,6 +296,12 @@ export const id: Translation = {
       videoDesc: 'Play video and audio files directly. Unsupported codecs are transcoded via FFmpeg.',
       hoverPreviewTitle: 'Pratinjau hover',
       hoverPreviewDesc: 'Arahkan mouse ke daftar file untuk melihat thumbnail. Aktifkan via ikon toolbar.',
+    },
+    about: {
+      description: 'Penampil gambar, video & audio',
+      techStack: 'Teknologi',
+      author: 'Pembuat',
+      license: 'Lisensi',
     },
   },
   history: {

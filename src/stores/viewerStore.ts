@@ -61,7 +61,7 @@ export async function saveViewerToStorage(): Promise<void> {
   const tree = useTreeStore.getState();
 
   const expandedArr = Object.keys(tree.expandedPaths).filter((p) => tree.expandedPaths[p]);
-  const treeChildrenForExpanded: Record<string, { name: string; path: string; isDirectory: boolean; isArchive: boolean }[]> = {};
+  const treeChildrenForExpanded: Record<string, { name: string; path: string; isDirectory: boolean; isArchive: boolean; size?: number; mtime?: number }[]> = {};
   const maxPaths = 150;
 
   const toChildrenKey = (p: string): string => {
@@ -100,6 +100,8 @@ export async function saveViewerToStorage(): Promise<void> {
         path: c.path,
         isDirectory: c.isDirectory,
         isArchive: c.isArchive ?? false,
+        size: c.size,
+        mtime: c.mtime,
       }));
     }
   }
@@ -170,7 +172,7 @@ function initStoreSubscriptions() {
       if (pathChanged) {
         const dirEntries = entries
           .filter(e => e.isDirectory || e.isArchive)
-          .map(e => ({ name: e.name, path: e.path, isDirectory: e.isDirectory, isArchive: e.isArchive }));
+          .map(e => ({ name: e.name, path: e.path, isDirectory: e.isDirectory, isArchive: e.isArchive, size: e.size, mtime: e.mtime }));
         if (dirEntries.length > 0) {
           useTreeStore.setState((s: any) => ({
             treeChildren: { ...s.treeChildren, [currentPath as string]: dirEntries }

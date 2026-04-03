@@ -46,6 +46,11 @@ export const ru: Translation = {
     header: 'Папки',
     empty: 'Нет папок',
     folders: { Desktop: 'Рабочий стол', Documents: 'Документы', Downloads: 'Загрузки', Pictures: 'Изображения', Videos: 'Видео' },
+    sort: 'Сортировка',
+    sortByName: 'Имя',
+    sortBySize: 'Размер',
+    sortByType: 'Тип',
+    sortByDate: 'Дата изменения',
   },
   settings: {
     title: 'Настройки',
@@ -227,7 +232,7 @@ export const ru: Translation = {
   },
   help: {
     title: 'Руководство TauReader',
-    tabs: { basics: 'Основы', shortcuts: 'Горячие клавиши', features: 'Функции' },
+    tabs: { basics: 'Основы', shortcuts: 'Горячие клавиши', features: 'Функции', about: 'О приложении' },
     basics: {
       mouse: 'Управление мышью',
       clickLabel: 'Клик',
@@ -291,6 +296,12 @@ export const ru: Translation = {
       videoDesc: 'Play video and audio files directly. Unsupported codecs are transcoded via FFmpeg.',
       hoverPreviewTitle: 'Предпросмотр при наведении',
       hoverPreviewDesc: 'Наведите курсор на список для миниатюры. Вкл/выкл через иконку панели.',
+    },
+    about: {
+      description: 'Просмотрщик изображений, видео и аудио',
+      techStack: 'Технологии',
+      author: 'Автор',
+      license: 'Лицензия',
     },
   },
   history: {

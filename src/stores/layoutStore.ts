@@ -5,6 +5,8 @@ export type FileListSortBy = 'name' | 'size' | 'type' | 'mtime';
 export type FileListSortOrder = 'asc' | 'desc';
 export type FileListColumnId = 'name' | 'size' | 'type' | 'mtime';
 export type FileListViewMode = 'list' | 'grid';
+export type TreeSortBy = 'name' | 'size' | 'type' | 'mtime';
+export type TreeSortOrder = 'asc' | 'desc';
 
 const ZOOM_MIN = 0.25;   // 25%
 const ZOOM_MAX = 5;     // 500%
@@ -23,6 +25,8 @@ interface LayoutState {
   fileListColumnOrder: FileListColumnId[];
   fileListViewMode: FileListViewMode;
   activeTreePrefix: string | null;
+  treeSortBy: TreeSortBy;
+  treeSortOrder: TreeSortOrder;
 
   setLeftPaneWidth: (px: number) => void;
   zoomIn: () => void;
@@ -46,6 +50,7 @@ interface LayoutState {
   isRestoring: boolean;
   setRestoring: (v: boolean) => void;
   setActiveTreePrefix: (p: string | null) => void;
+  setTreeSort: (by: TreeSortBy, order?: TreeSortOrder) => void;
 
   // Bookshelf panel (Leeyes-style)
   showBookshelfPanel: boolean;
@@ -107,6 +112,8 @@ export const useLayoutStore = create<LayoutState & { _lastExpandedWidth?: number
   fileListColumnOrder: ['name', 'size', 'type', 'mtime'],
   fileListViewMode: 'list',
   activeTreePrefix: null,
+  treeSortBy: 'name',
+  treeSortOrder: 'asc',
 
   setLeftPaneWidth: (px) =>
     set(() => ({ leftPaneWidth: Math.max(MIN_LEFT, px), _lastExpandedWidth: Math.max(MIN_LEFT, px) })),
@@ -176,6 +183,15 @@ export const useLayoutStore = create<LayoutState & { _lastExpandedWidth?: number
   toggleHoverPreview: () => set((s) => ({ showHoverPreview: !s.showHoverPreview })),
 
   setActiveTreePrefix: (p) => set({ activeTreePrefix: p }),
+
+  setTreeSort: (by, order) => {
+    set((s) => ({
+      treeSortBy: by,
+      treeSortOrder: order ?? (s.treeSortBy === by && s.treeSortOrder === 'asc' ? 'desc' : 'asc'),
+    }));
+    // Re-sort cached tree children (lazy import to avoid circular dependency)
+    import('./treeStore').then(({ useTreeStore }) => useTreeStore.getState().resortAllChildren());
+  },
 }));
 
 export const loadLayoutFromStorage = async () => {
@@ -222,6 +238,8 @@ export async function saveLayoutToStorage(): Promise<void> {
     showBookshelfPanel,
     showHistoryPanel,
     activeTreePrefix,
+    treeSortBy,
+    treeSortOrder,
   } = state;
 
   const layoutState = {
@@ -240,6 +258,8 @@ export async function saveLayoutToStorage(): Promise<void> {
     showBookshelfPanel,
     showHistoryPanel,
     activeTreePrefix,
+    treeSortBy,
+    treeSortOrder,
   };
 
   await PersistenceAPI.saveStore({

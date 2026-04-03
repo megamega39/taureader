@@ -96,9 +96,18 @@ export function useGlobalKeyboardShortcuts(
         case 'toggleExpandFolder': {
           const cp = nav.currentPath;
           if (cp) {
-            const prefix = layout.activeTreePrefix || 'pc';
-            const nodeId = `${prefix}-${cp}`;
-            useTreeStore.getState().toggleExpand(nodeId);
+            const cpStr = String(cp);
+            if (cpStr === 'favorites') {
+              useTreeStore.getState().toggleFavSection();
+            } else {
+              const prefix = layout.activeTreePrefix || 'pc';
+              const nodeId = `${prefix}-${cpStr}`;
+              useTreeStore.getState().toggleExpand(nodeId);
+              // Virtual roots (PC, network) need ensureTreeChildren to load drives/shares
+              if (cpStr === 'pc' || cpStr === 'network') {
+                useTreeStore.getState().ensureTreeChildren(cpStr);
+              }
+            }
           }
           break;
         }

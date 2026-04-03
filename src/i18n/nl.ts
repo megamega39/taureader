@@ -46,6 +46,11 @@ export const nl: Translation = {
     header: 'Mappen',
     empty: 'Geen mappen',
     folders: { Desktop: 'Bureaublad', Documents: 'Documenten', Downloads: 'Downloads', Pictures: 'Afbeeldingen', Videos: 'Video\'s' },
+    sort: 'Sorteren',
+    sortByName: 'Naam',
+    sortBySize: 'Grootte',
+    sortByType: 'Type',
+    sortByDate: 'Datum gewijzigd',
   },
   settings: {
     title: 'Instellingen',
@@ -227,7 +232,7 @@ export const nl: Translation = {
   },
   help: {
     title: 'TauReader handleiding',
-    tabs: { basics: 'Basis', shortcuts: 'Sneltoetsen', features: 'Functies' },
+    tabs: { basics: 'Basis', shortcuts: 'Sneltoetsen', features: 'Functies', about: 'Over' },
     basics: {
       mouse: 'Muisbediening',
       clickLabel: 'Klik',
@@ -291,6 +296,12 @@ export const nl: Translation = {
       videoDesc: 'Play video and audio files directly. Unsupported codecs are transcoded via FFmpeg.',
       hoverPreviewTitle: 'Hovervoorbeeld',
       hoverPreviewDesc: 'Beweeg de muis over de lijst voor thumbnail. Aan/uit via werkbalk-icoon.',
+    },
+    about: {
+      description: 'Afbeelding-, video- en audioviewer',
+      techStack: 'Technologie',
+      author: 'Auteur',
+      license: 'Licentie',
     },
   },
   history: {

@@ -46,6 +46,11 @@ export const zhTW: Translation = {
     header: '資料夾',
     empty: '無資料夾',
     folders: { Desktop: '桌面', Documents: '文件', Downloads: '下載', Pictures: '圖片', Videos: '影片' },
+    sort: '排序',
+    sortByName: '名稱',
+    sortBySize: '大小',
+    sortByType: '類型',
+    sortByDate: '修改日期',
   },
   settings: {
     title: '設定',
@@ -227,7 +232,7 @@ export const zhTW: Translation = {
   },
   help: {
     title: 'TauReader 使用指南',
-    tabs: { basics: '基本操作', shortcuts: '快速鍵', features: '功能' },
+    tabs: { basics: '基本操作', shortcuts: '快速鍵', features: '功能', about: '關於' },
     basics: {
       mouse: '滑鼠操作',
       clickLabel: '單擊',
@@ -291,6 +296,12 @@ export const zhTW: Translation = {
       videoDesc: 'Play video and audio files directly. Unsupported codecs are transcoded via FFmpeg.',
       hoverPreviewTitle: '懸停預覽',
       hoverPreviewDesc: '在檔案清單上懸停可顯示縮圖預覽（工具列圖示可開關）。',
+    },
+    about: {
+      description: '圖片、影片及音訊檢視器',
+      techStack: '技術棧',
+      author: '作者',
+      license: '授權條款',
     },
   },
   history: {

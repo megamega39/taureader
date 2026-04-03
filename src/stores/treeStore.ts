@@ -1,11 +1,30 @@
 import { create } from 'zustand';
 import { FileSystemAPI } from '../services/api';
 import { DirectoryEntry } from '../types';
-import { normalizePath, getParentPath, ensureOpenedPath, splitArchivePath, isArchiveOpened } from './viewerStore.utils';
+import { normalizePath, getParentPath, ensureOpenedPath, splitArchivePath, isArchiveOpened, getFileTypeForSort } from './viewerStore.utils';
 import { AnyPath, toAnyPath } from '../types/paths';
 import { useFavoriteStore } from './favoriteStore';
 import { useAppStore } from './appStore';
 import { useLayoutStore } from './layoutStore';
+
+function sortTreeChildren(children: DirectoryEntry[]): DirectoryEntry[] {
+  const { treeSortBy, treeSortOrder } = useLayoutStore.getState();
+  const mul = treeSortOrder === 'asc' ? 1 : -1;
+  return children.sort((a, b) => {
+    let cmp = 0;
+    if (treeSortBy === 'name') {
+      cmp = a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+    } else if (treeSortBy === 'size') {
+      cmp = (a.size ?? 0) - (b.size ?? 0);
+    } else if (treeSortBy === 'mtime') {
+      cmp = (a.mtime ?? 0) - (b.mtime ?? 0);
+    } else {
+      cmp = getFileTypeForSort(a).localeCompare(getFileTypeForSort(b));
+      if (cmp === 0) cmp = a.name.localeCompare(b.name, undefined, { sensitivity: 'base', numeric: true });
+    }
+    return cmp * mul;
+  });
+}
 
 export interface TreeState {
   treeRoots: { name: string; path: string }[];
@@ -26,6 +45,10 @@ export interface TreeState {
   expandAncestors: (path: AnyPath) => void;
   initExpandedFolders: () => Promise<void>;
   revealPath: (path: AnyPath) => Promise<void>;
+  resortAllChildren: () => void;
+  favSectionExpanded: boolean;
+  toggleFavSection: () => void;
+  setFavSectionExpanded: (v: boolean) => void;
 }
 
 export const useTreeStore = create<TreeState>((set, get) => ({
@@ -35,7 +58,31 @@ export const useTreeStore = create<TreeState>((set, get) => ({
   loadingPaths: {},
   editingNodeId: null,
   selectedTreePath: null,
+  favSectionExpanded: false,
 
+  toggleFavSection: () => set((s) => ({ favSectionExpanded: !s.favSectionExpanded })),
+  setFavSectionExpanded: (v) => set({ favSectionExpanded: v }),
+  resortAllChildren: () => {
+    const { treeChildren, ensureTreeChildren } = get();
+    const { treeSortBy } = useLayoutStore.getState();
+    const needsMeta = treeSortBy === 'size' || treeSortBy === 'mtime';
+    const sorted: Record<string, DirectoryEntry[]> = {};
+    const staleKeys: string[] = [];
+
+    for (const [key, children] of Object.entries(treeChildren)) {
+      if (needsMeta && children.length > 0 && children[0][treeSortBy] === undefined) {
+        staleKeys.push(key);
+      } else {
+        sorted[key] = sortTreeChildren([...children]);
+      }
+    }
+    set({ treeChildren: sorted });
+
+    // Refetch entries that lack metadata for the current sort key
+    for (const key of staleKeys) {
+      ensureTreeChildren(key as AnyPath);
+    }
+  },
   setEditingNodeId: (id) => set({ editingNodeId: id }),
   setSelectedTreePath: (path) => set({ selectedTreePath: path }),
   setTreeRoots: (roots) => set({ treeRoots: roots }),
@@ -102,9 +149,14 @@ export const useTreeStore = create<TreeState>((set, get) => ({
     const { treeChildren, loadingPaths } = get();
     // Allow retry for virtual roots or if the last fetch resulted in empty children
     const isVirtualRoot = finalKey === 'pc' || finalKey === 'network';
-    const hasCachedChildren = treeChildren[finalKey] && treeChildren[finalKey].length > 0;
+    const cached = treeChildren[finalKey];
+    const hasCachedChildren = cached && cached.length > 0;
+    // Allow refetch if cached data lacks metadata needed for current sort
+    const { treeSortBy } = useLayoutStore.getState();
+    const needsRefetch = hasCachedChildren && (treeSortBy === 'size' || treeSortBy === 'mtime')
+      && cached[0][treeSortBy] === undefined;
 
-    if ((hasCachedChildren && !isVirtualRoot) || loadingPaths[finalKey]) return;
+    if ((hasCachedChildren && !isVirtualRoot && !needsRefetch) || loadingPaths[finalKey]) return;
 
     // Set loading state
     set((s) => ({ loadingPaths: { ...s.loadingPaths, [finalKey]: true } }));
@@ -152,13 +204,12 @@ export const useTreeStore = create<TreeState>((set, get) => ({
             name: e.name,
             path: normalizePath(e.path),
             isDirectory: e.isDirectory,
-            isArchive: e.isArchive ?? false
+            isArchive: e.isArchive ?? false,
+            size: e.size,
+            mtime: e.mtime,
           }));
       }
-      const sortedChildren = children.sort((a, b) => {
-        if (a.isDirectory !== b.isDirectory) return a.isDirectory ? -1 : 1;
-        return a.name.localeCompare(b.name, undefined, { sensitivity: 'base' });
-      });
+      const sortedChildren = sortTreeChildren(children);
 
       set((s) => ({
         treeChildren: { ...s.treeChildren, [finalKey]: sortedChildren },
@@ -210,6 +261,9 @@ export const useTreeStore = create<TreeState>((set, get) => ({
   initExpandedFolders: async () => {
     const { expandedPaths, ensureTreeChildren } = get();
     const paths = Object.keys(expandedPaths).filter(p => expandedPaths[p as AnyPath]);
+    if (paths.some(k => k.startsWith('favorite-'))) {
+      set({ favSectionExpanded: true });
+    }
     await Promise.all(paths.map(p => ensureTreeChildren(p as AnyPath)));
   },
 
@@ -254,9 +308,12 @@ export const useTreeStore = create<TreeState>((set, get) => ({
           }
         }
       }
-      // NEW: Auto-switch activeTreePrefix to the matching root type if it was not set or was PC
-      if (root && (!activeTreePrefix || activeTreePrefix === 'pc')) {
+      // Auto-switch activeTreePrefix to the matching root type
+      if (root) {
         useLayoutStore.getState().setActiveTreePrefix(root.type);
+      }
+      if (root && root.type === 'favorite') {
+        set({ favSectionExpanded: true });
       }
     }
 
@@ -300,6 +357,7 @@ export const useTreeStore = create<TreeState>((set, get) => ({
         }
       }
     } else {
+      useLayoutStore.getState().setActiveTreePrefix('pc');
       breadcrumbs.push('pc-pc');
       let acc: string = '';
       const segments = targetPath.split('/');

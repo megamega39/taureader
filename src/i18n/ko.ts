@@ -46,6 +46,11 @@ export const ko: Translation = {
     header: '폴더',
     empty: '폴더 없음',
     folders: { Desktop: '바탕 화면', Documents: '문서', Downloads: '다운로드', Pictures: '사진', Videos: '동영상' },
+    sort: '정렬',
+    sortByName: '이름',
+    sortBySize: '크기',
+    sortByType: '유형',
+    sortByDate: '수정한 날짜',
   },
   settings: {
     title: '설정',
@@ -227,7 +232,7 @@ export const ko: Translation = {
   },
   help: {
     title: 'TauReader 사용 가이드',
-    tabs: { basics: '기본', shortcuts: '바로가기', features: '기능' },
+    tabs: { basics: '기본', shortcuts: '바로가기', features: '기능', about: '이 앱에 대해' },
     basics: {
       mouse: '마우스 조작',
       clickLabel: '클릭',
@@ -291,6 +296,12 @@ export const ko: Translation = {
       videoDesc: 'Play video and audio files directly. Unsupported codecs are transcoded via FFmpeg.',
       hoverPreviewTitle: '호버 미리보기',
       hoverPreviewDesc: '파일 목록 위에서 마우스를 올리면 썸네일 미리보기가 표시됩니다 (도구 모음 아이콘으로 켜기/끄기).',
+    },
+    about: {
+      description: '이미지, 동영상 및 오디오 뷰어',
+      techStack: '기술 스택',
+      author: '제작자',
+      license: '라이선스',
     },
   },
   history: {

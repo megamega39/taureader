@@ -11,9 +11,11 @@ import { FileIcon } from './FileIcon';
 import { useLayoutStore } from '../stores/layoutStore';
 import { FolderContextMenu } from './FolderContextMenu';
 import { FileSystemAPI } from '../services/api';
-import { Heart } from 'lucide-react';
+import { Heart, ArrowUpDown } from 'lucide-react';
 import { useTranslation } from '../i18n';
 import { AnyPath } from '../types/paths';
+import type { TreeSortBy } from '../stores/layoutStore';
+import styles from './FolderTree.module.css';
 
 interface FlatNode {
   id: string;
@@ -34,7 +36,7 @@ interface FlatNode {
 export function FolderTree() {
   const { t } = useTranslation();
 
-  const { treeRoots, treeChildren, expandedPaths, loadingPaths, selectedTreePath, refreshTreeChildren, expandPath, setSelectedTreePath, setEditingNodeId: parentSetEditingNodeId } = useTreeStore(
+  const { treeRoots, treeChildren, expandedPaths, loadingPaths, selectedTreePath, refreshTreeChildren, expandPath, setSelectedTreePath, setEditingNodeId: parentSetEditingNodeId, favSectionExpanded, toggleFavSection } = useTreeStore(
     useShallow((s) => ({
       treeRoots: s.treeRoots,
       treeChildren: s.treeChildren,
@@ -45,6 +47,8 @@ export function FolderTree() {
       expandPath: s.expandPath,
       setSelectedTreePath: s.setSelectedTreePath,
       setEditingNodeId: s.setEditingNodeId,
+      favSectionExpanded: s.favSectionExpanded,
+      toggleFavSection: s.toggleFavSection,
     }))
   );
 
@@ -56,15 +60,10 @@ export function FolderTree() {
 
   const error = useAppStore((s) => s.error);
 
-  const [favExpanded, setFavExpanded] = useState(() => {
-    return Object.keys(expandedPaths).some(k => k.startsWith('favorite-') && expandedPaths[k]);
-  });
-  const handleToggleFav = useCallback(() => setFavExpanded(prev => !prev), []);
-
   // expandedPaths が更新された時にお気に入りセクションを自動展開
   useEffect(() => {
     if (Object.keys(expandedPaths).some(k => k.startsWith('favorite-') && expandedPaths[k])) {
-      setFavExpanded(true);
+      useTreeStore.getState().setFavSectionExpanded(true);
     }
   }, [expandedPaths]);
 
@@ -116,7 +115,7 @@ export function FolderTree() {
       prefix: 'fav'
     });
 
-    if (favExpanded) {
+    if (favSectionExpanded) {
       favorites.forEach(fav => {
         const normPath = normalizePath(fav.path);
         const nodeKey = `favorite-${normPath}`;
@@ -165,7 +164,7 @@ export function FolderTree() {
     });
 
     return nodes;
-  }, [treeRoots, treeChildren, expandedPaths, favorites, favExpanded, t]);
+  }, [treeRoots, treeChildren, expandedPaths, favorites, favSectionExpanded, t]);
 
   const parentRef = useRef<HTMLDivElement>(null);
   const ROW_HEIGHT = 20;
@@ -276,7 +275,12 @@ export function FolderTree() {
   const isProgrammaticScroll = useRef(false);
   const suppressAutoScroll = useRef(false);  // Suppress auto-scroll during deletion
   const activeTreePrefix = useLayoutStore((s) => s.activeTreePrefix);
+  const treeSortBy = useLayoutStore((s) => s.treeSortBy);
+  const treeSortOrder = useLayoutStore((s) => s.treeSortOrder);
+  const setTreeSort = useLayoutStore((s) => s.setTreeSort);
+  const [sortMenuPos, setSortMenuPos] = useState<{ x: number; y: number } | null>(null);
   const showBookshelfPanel = useLayoutStore((s) => s.showBookshelfPanel);
+  const showHistoryPanel = useLayoutStore((s) => s.showHistoryPanel);
 
   useEffect(() => {
     userHasManuallyScrolled.current = false;
@@ -285,11 +289,14 @@ export function FolderTree() {
 
   // ツリーパネルが再表示された時にリビールを再実行させる
   useEffect(() => {
-    if (!showBookshelfPanel) {
+    if (!showBookshelfPanel && !showHistoryPanel) {
       lastProcessedSession.current = -1;
       lastAttemptedAncestor.current = null;
+      if (currentPath) {
+        useTreeStore.getState().revealPath(normalizePath(currentPath));
+      }
     }
-  }, [showBookshelfPanel]);
+  }, [showBookshelfPanel, showHistoryPanel]);
 
   const handleTreeScroll = useCallback(() => {
     if (!isProgrammaticScroll.current) {
@@ -431,7 +438,21 @@ export function FolderTree() {
   if (treeRoots.length === 0) {
     return (
       <div className="folder-tree">
-        <div className="folder-tree-header">{t('tree.header')}</div>
+        <div className={`folder-tree-header ${styles.headerWithActions}`}>
+        <span>{t('tree.header')}</span>
+        <div className={styles.headerActions}>
+          <div className={styles.sortBtnWrap}>
+            <button className={styles.sortBtn} onClick={(e) => {
+              if (sortMenuPos) { setSortMenuPos(null); return; }
+              const rect = e.currentTarget.getBoundingClientRect();
+              setSortMenuPos({ x: rect.right, y: rect.bottom });
+            }} title={t('tree.sort' as any)}>
+              <ArrowUpDown size={12} />
+            </button>
+            {sortMenuPos && <TreeSortMenu x={sortMenuPos.x} y={sortMenuPos.y} treeSortBy={treeSortBy} treeSortOrder={treeSortOrder} setTreeSort={setTreeSort} onClose={() => setSortMenuPos(null)} />}
+          </div>
+        </div>
+      </div>
         <div className="folder-tree-content" ref={parentRef}>
           <div className="folder-tree-empty">
             {error ? `⚠ ${error}` : '...'}
@@ -443,7 +464,21 @@ export function FolderTree() {
 
   return (
     <div className="folder-tree">
-      <div className="folder-tree-header">{t('tree.header')}</div>
+      <div className={`folder-tree-header ${styles.headerWithActions}`}>
+        <span>{t('tree.header')}</span>
+        <div className={styles.headerActions}>
+          <div className={styles.sortBtnWrap}>
+            <button className={styles.sortBtn} onClick={(e) => {
+              if (sortMenuPos) { setSortMenuPos(null); return; }
+              const rect = e.currentTarget.getBoundingClientRect();
+              setSortMenuPos({ x: rect.right, y: rect.bottom });
+            }} title={t('tree.sort' as any)}>
+              <ArrowUpDown size={12} />
+            </button>
+            {sortMenuPos && <TreeSortMenu x={sortMenuPos.x} y={sortMenuPos.y} treeSortBy={treeSortBy} treeSortOrder={treeSortOrder} setTreeSort={setTreeSort} onClose={() => setSortMenuPos(null)} />}
+          </div>
+        </div>
+      </div>
       <div className="folder-tree-content" ref={parentRef} style={{ height: '100%', overflow: 'auto' }} onScroll={handleTreeScroll}>
         <div style={{ height: `${virtualizer.getTotalSize()}px`, width: '100%', position: 'relative' }}>
           {(() => {
@@ -454,10 +489,10 @@ export function FolderTree() {
               const node = flatNodes[vItem.index];
               const pl = node.pathLower;
               const target = normSelected ?? normCurrent;
-              const pathMatch = target ? (pl === target || (isArchivePath(pl as AnyPath) && target === pl + '!')) : false;
+              const pathMatch = target ? (pl === target || (isArchivePath(pl as AnyPath) && target === pl + '!') || (node.isArchive && target.startsWith(pl + '!'))) : false;
               // Only highlight the node in the active tree prefix (avoid dual highlight on favorites + PC)
               const effectivePrefix = activeTreePrefix === 'fav' ? 'favorite' : activeTreePrefix;
-              const isSelected = pathMatch && (!effectivePrefix || node.prefix === effectivePrefix);
+              const isSelected = pathMatch && (!effectivePrefix || node.prefix === effectivePrefix || (node.prefix === 'fav' && effectivePrefix === 'favorite'));
               // An archive is "active" if it's the root of the current navigation path
               const isActiveArchive = node.isArchive && normCurrent && isArchiveOpened(normCurrent as AnyPath) && normCurrent.startsWith(node.path + '!');
 
@@ -468,8 +503,8 @@ export function FolderTree() {
                   virtualItem={vItem}
                   isSelected={!!isSelected}
                   isActiveArchive={!!isActiveArchive}
-                  isExpanded={!!(expandedPaths[node.id] || (node.isFavoriteHeader && favExpanded))}
-                  onToggleFav={handleToggleFav}
+                  isExpanded={!!(expandedPaths[node.id] || (node.isFavoriteHeader && favSectionExpanded))}
+                  onToggleFav={toggleFavSection}
                   setSelectedTreePath={setSelectedTreePath}
                   // Optimization: Pass necessary state from parent to avoid per-row store subscriptions
                   loaded={!!treeChildren[node.path as AnyPath]}
@@ -566,7 +601,8 @@ const TreeItemRow = React.memo(function TreeItemRow({
     const runClickAction = () => {
       setActiveTreePrefix(node.prefix);
       if (node.isFavoriteHeader) {
-        handleExpand();
+        if (!isExpanded) handleExpand();
+        useNavigationStore.getState().setCurrentPath(node.path);
         return;
       }
       setSelectedTreePath(node.path);
@@ -761,4 +797,36 @@ const TreeItemRow = React.memo(function TreeItemRow({
     </div>
   );
 });
+
+const SORT_KEYS: TreeSortBy[] = ['name', 'size', 'type', 'mtime'];
+const SORT_LABELS: Record<TreeSortBy, string> = { name: 'sortByName', size: 'sortBySize', type: 'sortByType', mtime: 'sortByDate' };
+
+function TreeSortMenu({ x, y, treeSortBy, treeSortOrder, setTreeSort, onClose }: {
+  x: number; y: number;
+  treeSortBy: TreeSortBy; treeSortOrder: string;
+  setTreeSort: (by: TreeSortBy) => void; onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const h = () => onClose();
+    const tid = setTimeout(() => {
+      window.addEventListener('mousedown', h);
+      window.addEventListener('contextmenu', h);
+    }, 0);
+    return () => { clearTimeout(tid); window.removeEventListener('mousedown', h); window.removeEventListener('contextmenu', h); };
+  }, [onClose]);
+  return (
+    <div ref={ref} className="folder-context-menu" style={{ left: x, top: y, minWidth: 140 }} onMouseDown={(e) => e.stopPropagation()}>
+      {SORT_KEYS.map((key) => (
+        <div key={key} className="folder-context-menu-item" onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); setTreeSort(key); }}>
+          <span style={{ display: 'inline-block', width: 16, textAlign: 'center', fontSize: 10 }}>
+            {treeSortBy === key ? (treeSortOrder === 'asc' ? '▲' : '▼') : ''}
+          </span>
+          <span className="folder-context-menu-item-label">{t(`tree.${SORT_LABELS[key]}` as any)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
 

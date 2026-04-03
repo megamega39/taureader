@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import styles from './HelpModal.module.css';
 import { useTranslation } from '../i18n';
+import { openUrl } from '@tauri-apps/plugin-opener';
+import packageJson from '../../package.json';
 
 interface Props {
   onClose: () => void;
 }
 
-type Tab = 'basics' | 'shortcuts' | 'features';
+type Tab = 'basics' | 'shortcuts' | 'features' | 'about';
 
 export function HelpModal({ onClose }: Props) {
   const { t } = useTranslation();
@@ -111,6 +113,34 @@ export function HelpModal({ onClose }: Props) {
     </div>
   );
 
+  const renderAbout = () => (
+    <div className={styles.aboutContent}>
+      <img src="/tauri.svg" alt="TauReader" className={styles.aboutIcon} />
+      <h2 className={styles.aboutAppName}>TauReader</h2>
+      <p className={styles.aboutVersion}>v{packageJson.version}</p>
+      <p className={styles.aboutDesc}>{t('help.about.description')}</p>
+      <table className={styles.aboutTable}>
+        <tbody>
+          <tr><th>{t('help.about.techStack')}</th><td>Tauri + React + Vite</td></tr>
+          <tr><th>{t('help.about.author')}</th><td>shimao</td></tr>
+          <tr><th>{t('help.about.license')}</th><td>MIT License</td></tr>
+          <tr>
+            <th>GitHub</th>
+            <td>
+              <a
+                className={styles.aboutLink}
+                onClick={(e) => { e.preventDefault(); openUrl('https://github.com/megamega39/taureader'); }}
+                href="#"
+              >
+                megamega39/taureader
+              </a>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+
   return (
     <div className={styles.overlay} onClick={onClose}>
       <div className={styles.modal} onClick={(e) => e.stopPropagation()}>
@@ -138,12 +168,19 @@ export function HelpModal({ onClose }: Props) {
           >
             {t('help.tabs.features')}
           </button>
+          <button
+            className={`${styles.tabBtn} ${activeTab === 'about' ? styles.active : ''}`}
+            onClick={() => setActiveTab('about')}
+          >
+            {t('help.tabs.about')}
+          </button>
         </div>
 
         <div className={styles.body}>
           {activeTab === 'basics' && renderBasics()}
           {activeTab === 'shortcuts' && renderShortcuts()}
           {activeTab === 'features' && renderFeatures()}
+          {activeTab === 'about' && renderAbout()}
         </div>
 
         <div className={styles.footer}>

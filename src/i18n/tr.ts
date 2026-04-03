@@ -46,6 +46,11 @@ export const tr: Translation = {
     header: 'Klasörler',
     empty: 'Klasör yok',
     folders: { Desktop: 'Masaüstü', Documents: 'Belgeler', Downloads: 'İndirilenler', Pictures: 'Resimler', Videos: 'Videolar' },
+    sort: 'Sırala',
+    sortByName: 'Ad',
+    sortBySize: 'Boyut',
+    sortByType: 'Tür',
+    sortByDate: 'Değiştirilme tarihi',
   },
   settings: {
     title: 'Ayarlar',
@@ -227,7 +232,7 @@ export const tr: Translation = {
   },
   help: {
     title: 'TauReader Kullanım Kılavuzu',
-    tabs: { basics: 'Temel', shortcuts: 'Kısayollar', features: 'Özellikler' },
+    tabs: { basics: 'Temel', shortcuts: 'Kısayollar', features: 'Özellikler', about: 'Hakkında' },
     basics: {
       mouse: 'Fare işlemleri',
       clickLabel: 'Tıklama',
@@ -291,6 +296,12 @@ export const tr: Translation = {
       videoDesc: 'Play video and audio files directly. Unsupported codecs are transcoded via FFmpeg.',
       hoverPreviewTitle: 'Üzerine gelme önizleme',
       hoverPreviewDesc: 'Dosya listesi üzerinde fare ile minyatür görünür. Araç çubuğu ikonundan aç/kapat.',
+    },
+    about: {
+      description: 'Resim, video ve ses görüntüleyici',
+      techStack: 'Teknoloji',
+      author: 'Geliştirici',
+      license: 'Lisans',
     },
   },
   history: {

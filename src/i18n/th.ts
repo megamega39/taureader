@@ -46,6 +46,11 @@ export const th: Translation = {
     header: 'โฟลเดอร์',
     empty: 'ไม่มีโฟลเดอร์',
     folders: { Desktop: 'เดสก์ท็อป', Documents: 'เอกสาร', Downloads: 'ดาวน์โหลด', Pictures: 'รูปภาพ', Videos: 'วิดีโอ' },
+    sort: 'เรียงลำดับ',
+    sortByName: 'ชื่อ',
+    sortBySize: 'ขนาด',
+    sortByType: 'ประเภท',
+    sortByDate: 'วันที่แก้ไข',
   },
   settings: {
     title: 'การตั้งค่า',
@@ -227,7 +232,7 @@ export const th: Translation = {
   },
   help: {
     title: 'คู่มือ TauReader',
-    tabs: { basics: 'พื้นฐาน', shortcuts: 'ทางลัด', features: 'ฟีเจอร์' },
+    tabs: { basics: 'พื้นฐาน', shortcuts: 'ทางลัด', features: 'ฟีเจอร์', about: 'เกี่ยวกับ' },
     basics: {
       mouse: 'การทำงานกับเมาส์',
       clickLabel: 'คลิก',
@@ -291,6 +296,12 @@ export const th: Translation = {
       videoDesc: 'Play video and audio files directly. Unsupported codecs are transcoded via FFmpeg.',
       hoverPreviewTitle: 'ดูตัวอย่างแบบโฮเวอร์',
       hoverPreviewDesc: 'วางเมาส์บนรายการไฟล์เพื่อดูรูปย่อ เปิด/ปิดได้ที่ไอคอนแถบเครื่องมือ',
+    },
+    about: {
+      description: 'โปรแกรมดูภาพ วิดีโอ และเสียง',
+      techStack: 'เทคโนโลยี',
+      author: 'ผู้พัฒนา',
+      license: 'สัญญาอนุญาต',
     },
   },
   history: {

@@ -1,0 +1,32 @@
+.headerWithActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.headerWithActions > span {
+  flex-shrink: 0;
+}
+.headerActions {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+  margin-left: auto;
+}
+.sortBtnWrap {
+  position: relative;
+}
+.sortBtn {
+  display: flex;
+  align-items: center;
+  padding: 1px 4px;
+  font-size: 11px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+  color: var(--text-main, #333);
+}
+.sortBtn:hover {
+  background: rgba(0,0,0,0.06);
+  border-color: rgba(0,0,0,0.1);
+}

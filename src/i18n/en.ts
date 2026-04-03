@@ -52,6 +52,11 @@ export const en: Translation = {
       Pictures: 'Pictures',
       Videos: 'Videos',
     },
+    sort: 'Sort',
+    sortByName: 'Name',
+    sortBySize: 'Size',
+    sortByType: 'Type',
+    sortByDate: 'Date modified',
   },
   settings: {
     title: 'Settings',
@@ -237,6 +242,7 @@ export const en: Translation = {
       basics: 'Basics',
       shortcuts: 'Shortcuts',
       features: 'Features',
+      about: 'About',
     },
     basics: {
       mouse: 'Mouse Operations',
@@ -301,6 +307,12 @@ export const en: Translation = {
       videoDesc: 'Play H.264 video and MP3/AAC audio files directly. Unsupported codecs are automatically transcoded via FFmpeg.',
       hoverPreviewTitle: 'Hover Preview',
       hoverPreviewDesc: 'Hover over items in the file list to see a thumbnail preview. Toggle on/off via the toolbar icon.',
+    },
+    about: {
+      description: 'Image, Video & Audio Viewer',
+      techStack: 'Tech Stack',
+      author: 'Author',
+      license: 'License',
     },
   },
   history: {

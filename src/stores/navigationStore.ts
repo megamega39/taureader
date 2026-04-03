@@ -7,10 +7,47 @@ const MAX_HISTORY = 30;
 
 // Pending target for folder nav: allows rapid key repeat to skip intermediate folders
 let pendingFolderTarget: FlatNavItem | null = null;
-let folderNavTimer: ReturnType<typeof setTimeout> | null = null;
 let pendingPathRaf: number | null = null;
+let folderLoadTimer: ReturnType<typeof setTimeout> | null = null;
+
+// Settle the visual state (currentPath) without loading
+function settleFolderNav() {
+  const t = pendingFolderTarget;
+  pendingFolderTarget = null;
+  if (!t) {
+    useNavigationStore.setState({ pendingPath: null });
+    return;
+  }
+  if (t.prefix) {
+    const currentPrefix = useLayoutStore.getState().activeTreePrefix;
+    if (t.prefix !== currentPrefix) {
+      useLayoutStore.getState().setActiveTreePrefix(t.prefix);
+    }
+  }
+  const destPath = t.skipLoad ? t.path as AnyPath : (t.isArchive ? `${t.path}!` : t.path) as AnyPath;
+  useNavigationStore.setState({ currentPath: destPath, pendingPath: null });
+  // Schedule loadDirectory after 300ms of inactivity (user stopped navigating)
+  if (!t.skipLoad) {
+    if (folderLoadTimer) clearTimeout(folderLoadTimer);
+    folderLoadTimer = setTimeout(() => {
+      folderLoadTimer = null;
+      const { loadDirectory } = useNavigationStore.getState();
+      loadDirectory(destPath, { pushHistory: true, skipReveal: true });
+    }, 300);
+  }
+}
+
+// Listen for keyup to settle the highlight (loadDirectory is deferred)
+if (typeof window !== 'undefined') {
+  window.addEventListener('keyup', () => {
+    if (pendingFolderTarget) settleFolderNav();
+  });
+}
+
 function debouncedFolderNav(target: FlatNavItem) {
   pendingFolderTarget = target;
+  // Cancel any pending load from a previous settle
+  if (folderLoadTimer) { clearTimeout(folderLoadTimer); folderLoadTimer = null; }
   // Batch pendingPath updates to one per animation frame to avoid render thrashing
   if (pendingPathRaf === null) {
     pendingPathRaf = requestAnimationFrame(() => {
@@ -18,29 +55,20 @@ function debouncedFolderNav(target: FlatNavItem) {
       if (pendingFolderTarget) {
         const destPath = (pendingFolderTarget.isArchive ? `${pendingFolderTarget.path}!` : pendingFolderTarget.path) as AnyPath;
         useNavigationStore.setState({ pendingPath: destPath });
+        // Update activeTreePrefix when crossing section boundaries
+        if (pendingFolderTarget.prefix) {
+          const currentPrefix = useLayoutStore.getState().activeTreePrefix;
+          if (pendingFolderTarget.prefix !== currentPrefix) {
+            useLayoutStore.getState().setActiveTreePrefix(pendingFolderTarget.prefix);
+          }
+        }
       }
     });
   }
-  // Debounce the heavy loading until key repeat stops
-  if (folderNavTimer) clearTimeout(folderNavTimer);
-  folderNavTimer = setTimeout(() => {
-    folderNavTimer = null;
-    const t = pendingFolderTarget;
-    pendingFolderTarget = null;
-    if (t) {
-      const destPath = (t.isArchive ? `${t.path}!` : t.path) as AnyPath;
-      // Set currentPath so highlight doesn't jump back, clear pendingPath
-      useNavigationStore.setState({ currentPath: destPath, pendingPath: null });
-      const { loadDirectory } = useNavigationStore.getState();
-      loadDirectory(destPath, { pushHistory: true, skipReveal: true });
-    } else {
-      useNavigationStore.setState({ pendingPath: null });
-    }
-  }, 200);
 }
 
 /** Cached flat nav list with O(1) index lookup */
-interface FlatNavItem { path: string; pathLower: string; isArchive: boolean; prefix?: string }
+interface FlatNavItem { path: string; pathLower: string; isArchive: boolean; prefix?: string; skipLoad?: boolean }
 interface FlatNavCache { list: FlatNavItem[]; indexMap: Map<string, number> }
 
 function buildFlatNavCache(items: FlatNavItem[]): FlatNavCache {
@@ -60,17 +88,18 @@ function buildFlatNavCache(items: FlatNavItem[]): FlatNavCache {
 
 // --- Tree flat list ---
 let _flatTreeNav: FlatNavCache | null = null;
-let _flatTreeDeps: { treeChildren: unknown; expandedPaths: unknown; treeRoots: unknown; activePrefix: unknown } | null = null;
+let _flatTreeDeps: { treeChildren: unknown; expandedPaths: unknown; treeRoots: unknown; favorites: unknown; favSectionExpanded: unknown } | null = null;
 
 function getFlatTreeNav(): FlatNavCache {
   const tree = useTreeStore.getState();
-  const { treeChildren, expandedPaths, treeRoots } = tree;
-  const activePrefix = useLayoutStore.getState().activeTreePrefix;
+  const { treeChildren, expandedPaths, treeRoots, favSectionExpanded } = tree;
+  const favorites = useFavoriteStore.getState().favorites;
   if (_flatTreeNav && _flatTreeDeps &&
       _flatTreeDeps.treeChildren === treeChildren &&
       _flatTreeDeps.expandedPaths === expandedPaths &&
       _flatTreeDeps.treeRoots === treeRoots &&
-      _flatTreeDeps.activePrefix === activePrefix) {
+      _flatTreeDeps.favorites === favorites &&
+      _flatTreeDeps.favSectionExpanded === favSectionExpanded) {
     return _flatTreeNav;
   }
   const result: FlatNavItem[] = [];
@@ -90,10 +119,12 @@ function getFlatTreeNav(): FlatNavCache {
       if (isExpanded) walk(normPath, prefix);
     }
   };
-  const isFavMode = activePrefix === 'fav' || activePrefix === 'favorite';
-  if (isFavMode) {
-    // Favorites mode: favorites + their expanded children
-    const favorites = useFavoriteStore.getState().favorites;
+
+  // 1. Favorites header (always navigable)
+  result.push({ path: 'favorites', pathLower: 'favorites', isArchive: false, prefix: 'fav', skipLoad: true });
+
+  // 2. Favorites items (only when section is expanded)
+  if (favSectionExpanded && favorites.length > 0) {
     for (const fav of favorites) {
       const normPath = normalizePath(fav.path);
       const nodeKey = `favorite-${normPath}`;
@@ -101,21 +132,20 @@ function getFlatTreeNav(): FlatNavCache {
       result.push({ path: normPath, pathLower: normPath.toLowerCase(), isArchive: isArch, prefix: 'favorite' });
       if (expandedPaths[nodeKey as string]) walk(normPath, 'favorite');
     }
-  } else {
-    // Normal tree mode: root folders and their expanded children
-    for (const root of treeRoots) {
-      const normPath = normalizePath(root.path);
-      const isVirtual = normPath === 'pc' || normPath === 'network';
-      const prefix = normPath === 'pc' ? 'pc' : (normPath === 'network' ? 'network' : 'special');
-      const nodeKey = `${prefix}-${normPath}`;
-      if (!isVirtual) {
-        result.push({ path: normPath, pathLower: normPath.toLowerCase(), isArchive: false, prefix });
-      }
-      if (expandedPaths[nodeKey]) walk(normPath, prefix);
-    }
   }
+
+  // 3. Regular tree roots (always included)
+  for (const root of treeRoots) {
+    const normPath = normalizePath(root.path);
+    const isVirtual = normPath === 'pc' || normPath === 'network';
+    const prefix = normPath === 'pc' ? 'pc' : (normPath === 'network' ? 'network' : 'special');
+    const nodeKey = `${prefix}-${normPath}`;
+    result.push({ path: normPath, pathLower: normPath.toLowerCase(), isArchive: false, prefix, skipLoad: isVirtual });
+    if (expandedPaths[nodeKey]) walk(normPath, prefix);
+  }
+
   _flatTreeNav = buildFlatNavCache(result);
-  _flatTreeDeps = { treeChildren, expandedPaths, treeRoots, activePrefix };
+  _flatTreeDeps = { treeChildren, expandedPaths, treeRoots, favorites, favSectionExpanded };
   return _flatTreeNav;
 }
 
