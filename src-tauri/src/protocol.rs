@@ -169,6 +169,16 @@ async fn handle_archive_request<R: Runtime>(
     range: Option<&str>,
 ) -> Result<tauri::http::Response<Vec<u8>>> {
     let inner_norm = path_utils::normalize(inner_path);
+    let full_key = format!("{}!{}", archive_path, inner_norm);
+
+    // Fast path: check in-memory data_cache first (avoids get_entry_size + extraction entirely)
+    if range.is_none() {
+        if let Some(cached_data) = cache.get_cached_data(&full_key) {
+            let mime = mime_guess::from_path(&*inner_norm).first_or_octet_stream().to_string();
+            return Ok(build_response(200, etag, &mime, "public, max-age=604800", (*cached_data).to_vec()));
+        }
+    }
+
     let file_len = crate::archive::get_entry_size(handle, archive_path, &inner_norm, cache)?;
     let (start, end, is_range) = parse_range(range, file_len, 10 * 1024 * 1024);
     let chunk_len = (end - start + 1) as usize;

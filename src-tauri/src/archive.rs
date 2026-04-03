@@ -312,12 +312,18 @@ fn list_entries_via_7z(archive_path: &str) -> Result<Vec<ArchiveEntry>> {
         .output()
         .map_err(|e| AppError::Archive(format!("Failed to run 7z: {}", e)))?;
 
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(AppError::Archive(format!("7z list failed: {}", stderr)));
-    }
-
     let stdout = String::from_utf8_lossy(&output.stdout);
+
+    // Accept output even with non-zero exit code if stdout contains entries
+    // (non-standard archives may trigger warnings/errors but still list fine)
+    if !output.status.success() && !stdout.contains("Path = ") {
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        return Err(AppError::Archive(format!(
+            "7z list failed (exit {}): {}",
+            output.status.code().unwrap_or(-1),
+            stderr.chars().take(500).collect::<String>()
+        )));
+    }
     let mut entries = Vec::new();
     let mut current_path = String::new();
     let mut current_size: u64 = 0;
@@ -373,7 +379,7 @@ fn list_entries_via_7z(archive_path: &str) -> Result<Vec<ArchiveEntry>> {
 fn extract_via_7z(archive_path: &str, output_dir: &Path) -> Result<()> {
     let seven_z = get_7z_path()?;
     std::fs::create_dir_all(output_dir)?;
-    let output = std::process::Command::new(&seven_z)
+    let _output = std::process::Command::new(&seven_z)
         .args([
             "x", "-y",
             &format!("-o{}", output_dir.to_string_lossy()),
@@ -386,10 +392,8 @@ fn extract_via_7z(archive_path: &str, output_dir: &Path) -> Result<()> {
         .output()
         .map_err(|e| AppError::Archive(format!("Failed to run 7z: {}", e)))?;
 
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(AppError::Archive(format!("7z extract failed: {}", stderr)));
-    }
+    // Don't check exit code — non-standard archives may return error codes
+    // but still extract files successfully. Caller checks if files exist.
     Ok(())
 }
 
@@ -397,7 +401,7 @@ fn extract_via_7z(archive_path: &str, output_dir: &Path) -> Result<()> {
 fn extract_single_via_7z(archive_path: &str, inner_path: &str, output_dir: &Path) -> Result<()> {
     let seven_z = get_7z_path()?;
     std::fs::create_dir_all(output_dir)?;
-    let output = std::process::Command::new(&seven_z)
+    let _output = std::process::Command::new(&seven_z)
         .args([
             "x", "-y",
             &format!("-o{}", output_dir.to_string_lossy()),
@@ -411,10 +415,7 @@ fn extract_single_via_7z(archive_path: &str, inner_path: &str, output_dir: &Path
         .output()
         .map_err(|e| AppError::Archive(format!("Failed to run 7z: {}", e)))?;
 
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        return Err(AppError::Archive(format!("7z single extract failed: {}", stderr)));
-    }
+    // Don't check exit code — caller verifies the extracted file exists
     Ok(())
 }
 
@@ -456,7 +457,13 @@ pub fn get_archive_entries_with_cache_info<R: tauri::Runtime>(
         }
     }
     let provider = get_provider(path_str)?;
-    let entries = provider.list_entries(cache)?;
+    let entries = match provider.list_entries(cache) {
+        Ok(e) => e,
+        Err(_) => {
+            // Fallback: use 7z.exe for non-standard ZIP archives
+            list_entries_via_7z(path_str)?
+        }
+    };
     if let Ok(json) = serde_json::to_string(&entries) {
         let _ = crate::db::set_cached_archive_entries(&conn, path_str, &json, mtime);
     }
@@ -492,7 +499,56 @@ pub fn extract_single_entry(
     inner_path: &str,
     cache: &ArchiveCache,
 ) -> Result<Vec<u8>> {
-    get_provider(archive_path)?.extract_entry(inner_path, cache)
+    match get_provider(archive_path)?.extract_entry(inner_path, cache) {
+        Ok(data) => Ok(data),
+        Err(_) => extract_single_entry_via_7z_fallback(archive_path, inner_path, cache),
+    }
+}
+
+/// 7z.exe fallback for non-standard archives (broken ZIP etc.)
+/// Uses cached full-extract if available, otherwise single-extract + background full-extract
+fn extract_single_entry_via_7z_fallback(
+    archive_path: &str,
+    inner_path: &str,
+    cache: &ArchiveCache,
+) -> Result<Vec<u8>> {
+    let norm = path_utils::normalize(inner_path);
+    let norm = norm.as_str();
+
+    // 1. Check if already fully extracted (cache from previous fallback or background extract)
+    if let Some(cached_temp) = cache.get_extraction_path(archive_path) {
+        let p = cached_temp.join(norm);
+        match std::fs::read(&p) {
+            Ok(data) => return Ok(data),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+            Err(e) => return Err(e.into()),
+        }
+    }
+
+    // 2. Single-file extract (fast: only extracts the one file we need)
+    let temp_hash = format!("{:x}", md5::compute(archive_path.as_bytes()));
+    let temp_dir = std::env::temp_dir().join(format!("tr_{}", &temp_hash[..8]));
+    let _ = extract_single_via_7z(archive_path, norm, &temp_dir);
+    let p = temp_dir.join(norm);
+    match std::fs::read(&p) {
+        Ok(data) => {
+            cache.set_extraction_path(archive_path.to_string(), temp_dir.clone());
+            // 3. Trigger background full extract so subsequent files are instant
+            let archive_owned = archive_path.to_string();
+            let temp_owned = temp_dir;
+            std::thread::spawn(move || {
+                let _ = extract_via_7z(&archive_owned, &temp_owned);
+            });
+            return Ok(data);
+        },
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {},
+        Err(e) => return Err(e.into()),
+    }
+
+    // 4. Last resort: full extract then read
+    extract_via_7z(archive_path, &temp_dir)?;
+    cache.set_extraction_path(archive_path.to_string(), temp_dir.clone());
+    std::fs::read(temp_dir.join(norm)).map_err(|_| AppError::NotFound(inner_path.to_string()))
 }
 
 pub fn read_entry_range(
@@ -502,7 +558,20 @@ pub fn read_entry_range(
     offset: u64,
     length: u64,
 ) -> Result<Vec<u8>> {
-    get_provider(archive_path)?.read_range(inner_path, cache, offset, length)
+    match get_provider(archive_path)?.read_range(inner_path, cache, offset, length) {
+        Ok(data) => Ok(data),
+        Err(_) => {
+            // Fallback: extract full entry, then slice
+            let data = extract_single_entry(archive_path, inner_path, cache)?;
+            let start = offset as usize;
+            let end = std::cmp::min((offset + length) as usize, data.len());
+            if start < data.len() {
+                Ok(data[start..end].to_vec())
+            } else {
+                Err(AppError::Archive("Offset out of bounds".to_string()))
+            }
+        }
+    }
 }
 
 pub fn full_extract_to_temp(archive_path: &str, temp_root: &Path, cancel: &std::sync::atomic::AtomicBool) -> Result<()> {
