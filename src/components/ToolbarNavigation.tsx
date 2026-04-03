@@ -4,22 +4,25 @@ import {
     ChevronRight,
     ChevronsRight,
 } from 'lucide-react';
+import { memo } from 'react';
 import { useMediaStore } from '../stores/mediaStore';
+import { useShallow } from 'zustand/react/shallow';
 import styles from './ViewerToolbar.module.css';
 import { useTranslation } from '../i18n';
 
-export function ToolbarNavigation() {
+export const ToolbarNavigation = memo(function ToolbarNavigation() {
     const { t } = useTranslation();
-    const imageEntries = useMediaStore((s) => s.imageEntries);
-    const selectedPath = useMediaStore((s) => s.selectedPath);
-    const goToFirst = useMediaStore((s) => s.goToFirst);
-    const goPrev = useMediaStore((s) => s.goPrev);
-    const goNext = useMediaStore((s) => s.goNext);
-    const goToLast = useMediaStore((s) => s.goToLast);
-
-    const currentIndex = imageEntries.findIndex(e => e.path === selectedPath);
-    const total = imageEntries.length;
-    const pageText = total > 0 ? `${currentIndex + 1} / ${total}` : '0 / 0';
+    const { selectedIndex, total, goToFirst, goPrev, goNext, goToLast } = useMediaStore(
+        useShallow((s) => ({
+            selectedIndex: s.selectedIndex,
+            total: s.imageEntries.length,
+            goToFirst: s.goToFirst,
+            goPrev: s.goPrev,
+            goNext: s.goNext,
+            goToLast: s.goToLast,
+        }))
+    );
+    const pageText = total > 0 ? `${selectedIndex + 1} / ${total}` : '0 / 0';
 
     return (
         <div className={`${styles.btnGroup} ${styles.left}`}>
@@ -42,4 +45,4 @@ export function ToolbarNavigation() {
             </button>
         </div>
     );
-}
+});

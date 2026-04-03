@@ -1,7 +1,7 @@
 use crate::{archive, archive_cache, error::Result, path_utils, protocol, types::FileInfo};
 use lazy_static::lazy_static;
 use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 lazy_static! {
     static ref FULL_EXTRACT_RUNNING: AtomicBool = AtomicBool::new(false);
@@ -29,6 +29,100 @@ fn strip_path_prefix(p: &str) -> &str {
     p
 }
 
+/// Filter raw archive entries into FileInfo list for a given inner path
+fn filter_archive_entries(
+    entries: &[archive::ArchiveEntry],
+    archive_path_owned: &str,
+    inner_path: &str,
+) -> Vec<FileInfo> {
+    let normalized: Vec<std::borrow::Cow<str>> = entries
+        .iter()
+        .map(|e| {
+            if e.name.contains('\\') || e.name.starts_with('/') {
+                std::borrow::Cow::Owned(
+                    e.name.replace('\\', "/").trim_start_matches('/').to_string()
+                )
+            } else {
+                std::borrow::Cow::Borrowed(e.name.as_str())
+            }
+        })
+        .collect();
+
+    let mut current_inner = inner_path.to_string();
+    let mut filtered = Vec::new();
+    let mut dive_count = 0;
+    const MAX_DIVE: i32 = 10;
+
+    loop {
+        filtered.clear();
+        let mut seen_dirs = std::collections::HashSet::new();
+
+        for (idx, entry_name) in normalized.iter().enumerate() {
+            let entry = &entries[idx];
+            if entry_name.starts_with(&current_inner) && *entry_name != current_inner {
+                let relative = entry_name[current_inner.len()..].trim_start_matches('/');
+                if relative.is_empty() {
+                    continue;
+                }
+
+                let mut path_parts = relative.split('/');
+                if let Some(first) = path_parts.next() {
+                    if first.is_empty() {
+                        continue;
+                    }
+
+                    let is_dir = entry.is_dir || path_parts.next().is_some();
+                    let sub_vpath = if current_inner.is_empty() {
+                        first.to_string()
+                    } else {
+                        format!("{}/{}", current_inner, first)
+                    };
+                    let full_vpath = format!("{}!{}", archive_path_owned, sub_vpath);
+
+                    if is_dir {
+                        if !seen_dirs.contains(first) {
+                            filtered.push(FileInfo {
+                                path: full_vpath,
+                                name: first.to_string(),
+                                is_dir: true,
+                                size: 0,
+                                mtime: entry.mtime,
+                            });
+                            seen_dirs.insert(first.to_string());
+                        }
+                    } else {
+                        if !protocol::is_supported_content(&entry.name) {
+                            continue;
+                        }
+                        filtered.push(FileInfo {
+                            path: full_vpath,
+                            name: first.to_string(),
+                            is_dir: false,
+                            size: entry.size,
+                            mtime: entry.mtime,
+                        });
+                    }
+                }
+            }
+        }
+
+        if filtered.len() == 1 && filtered[0].is_dir && dive_count < MAX_DIVE {
+            if let Some((_, r)) = protocol::get_archive_parts(&filtered[0].path) {
+                current_inner = r.to_string();
+            } else {
+                break;
+            }
+            dive_count += 1;
+            continue;
+        }
+        break;
+    }
+    filtered
+}
+
+/// First-batch size for streaming: return this many entries immediately, rest via event
+const STREAM_FIRST_BATCH: usize = 20;
+
 #[tauri::command]
 pub async fn list_entries(app: AppHandle, path: String) -> Result<Vec<FileInfo>> {
     if path == "pc" {
@@ -43,102 +137,34 @@ pub async fn list_entries(app: AppHandle, path: String) -> Result<Vec<FileInfo>>
 
         // Offload synchronous archive I/O to blocking thread pool
         let app_clone = app.clone();
-        let filtered = tauri::async_runtime::spawn_blocking(move || {
+        let path_for_event = path_clean.clone();
+        let (filtered, was_cached) = tauri::async_runtime::spawn_blocking(move || {
             let cache = app_clone.state::<std::sync::Arc<archive_cache::ArchiveCache>>();
-            let entries = archive::get_archive_entries(&app_clone, &archive_path_owned, cache.as_ref())?;
-
-            // Normalize entry names lazily - only compute for entries that pass the prefix check
-            let normalized: Vec<std::borrow::Cow<str>> = entries
-                .iter()
-                .map(|e| {
-                    if e.name.contains('\\') || e.name.starts_with('/') {
-                        std::borrow::Cow::Owned(
-                            e.name.replace('\\', "/").trim_start_matches('/').to_string()
-                        )
-                    } else {
-                        std::borrow::Cow::Borrowed(e.name.as_str())
-                    }
-                })
-                .collect();
-
-            let mut current_inner = inner_owned;
-            let mut filtered = Vec::new();
-            let mut dive_count = 0;
-            const MAX_DIVE: i32 = 10;
-
-            loop {
-                filtered.clear();
-                let mut seen_dirs = std::collections::HashSet::new();
-
-                for (idx, entry_name) in normalized.iter().enumerate() {
-                    let entry = &entries[idx];
-                    if entry_name.starts_with(&current_inner) && *entry_name != current_inner {
-                        let relative = entry_name[current_inner.len()..].trim_start_matches('/');
-                        if relative.is_empty() {
-                            continue;
-                        }
-
-                        let mut path_parts = relative.split('/');
-                        if let Some(first) = path_parts.next() {
-                            if first.is_empty() {
-                                continue;
-                            }
-
-                            let is_dir = entry.is_dir || path_parts.next().is_some();
-                            let sub_vpath = if current_inner.is_empty() {
-                                first.to_string()
-                            } else {
-                                format!("{}/{}", current_inner, first)
-                            };
-                            let full_vpath = format!("{}!{}", archive_path_owned, sub_vpath);
-
-                            if is_dir {
-                                if !seen_dirs.contains(first) {
-                                    filtered.push(FileInfo {
-                                        path: full_vpath,
-                                        name: first.to_string(),
-                                        is_dir: true,
-                                        size: 0,
-                                        mtime: entry.mtime,
-                                    });
-                                    seen_dirs.insert(first.to_string());
-                                }
-                            } else {
-                                if !protocol::is_supported_content(&entry.name) {
-                                    continue;
-                                }
-                                filtered.push(FileInfo {
-                                    path: full_vpath,
-                                    name: first.to_string(),
-                                    is_dir: false,
-                                    size: entry.size,
-                                    mtime: entry.mtime,
-                                });
-                            }
-                        }
-                    }
-                }
-
-                if filtered.len() == 1 && filtered[0].is_dir && dive_count < MAX_DIVE {
-                    if let Some((_, r)) = protocol::get_archive_parts(&filtered[0].path) {
-                        current_inner = r.to_string();
-                    } else {
-                        break;
-                    }
-                    dive_count += 1;
-                    continue;
-                }
-                break;
-            }
-
-            // Background full extraction is handled by prefetch_archive_entries instead
-
-            Ok::<Vec<FileInfo>, crate::error::AppError>(filtered)
+            let (entries, was_cached) = archive::get_archive_entries_with_cache_info(&app_clone, &archive_path_owned, cache.as_ref())?;
+            let filtered = filter_archive_entries(&entries, &archive_path_owned, &inner_owned);
+            Ok::<(Vec<FileInfo>, bool), crate::error::AppError>((filtered, was_cached))
         })
         .await
         .map_err(|e| crate::error::AppError::Internal(format!("spawn_blocking: {}", e)))??;
 
-        return Ok(filtered);
+        // If cached or small, return everything at once
+        if was_cached || filtered.len() <= STREAM_FIRST_BATCH {
+            return Ok(filtered);
+        }
+
+        // Stream: return first batch immediately, send rest via event
+        let first_batch = filtered[..STREAM_FIRST_BATCH].to_vec();
+        let remaining = filtered[STREAM_FIRST_BATCH..].to_vec();
+        let app_for_emit = app.clone();
+        tauri::async_runtime::spawn(async move {
+            // Small delay to let frontend process the first batch
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            let _ = app_for_emit.emit("archive:entries:remaining", serde_json::json!({
+                "path": path_for_event,
+                "entries": remaining,
+            }));
+        });
+        return Ok(first_batch);
     }
 
     let result = super::fs::list_directory_live(path_clean).await?;

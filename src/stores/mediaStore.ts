@@ -8,7 +8,7 @@ import { useSettingsStore } from './settingsStore';
 import { useLayoutStore } from './layoutStore';
 import { getVisibleEntries as calcVisibleEntries } from './layoutCalculator';
 import { MediaLoader } from './mediaLoader';
-import { MediaAPI } from '../services/api';
+import { MediaAPI, constructMediaUrl } from '../services/api';
 import { useMediaCacheStore } from './mediaCacheStore';
 import { PrefetchService } from '../services/PrefetchService';
 
@@ -258,36 +258,39 @@ export const useMediaStore = create<MediaState>((set, get) => ({
   },
 }));
 
-// Synchronize with sort order changes: re-sort imageEntries so move() follows file list order
-useLayoutStore.subscribe((state, prevState) => {
-  if (state.fileListSortBy !== prevState.fileListSortBy || state.fileListSortOrder !== prevState.fileListSortOrder) {
-    const store = useMediaStore.getState();
-    if (store.imageEntries.length > 0) {
-      const resorted = getSortedEntries(store.imageEntries);
-      useMediaStore.setState({ imageEntries: resorted });
-    }
-  }
-});
+// Consolidated subscription: sort order + view settings → single batched update
+let prevSortBy = useLayoutStore.getState().fileListSortBy;
+let prevSortOrder = useLayoutStore.getState().fileListSortOrder;
+let prevViewMode = useSettingsStore.getState().viewMode;
+let prevBinding = useSettingsStore.getState().binding;
+let prevAutoSpreadCover = useSettingsStore.getState().autoSpreadCover;
 
-// Synchronize with settings changes synchronously to prevent flicker during View Mode switching
-useSettingsStore.subscribe((state, prevState) => {
-  const needsSync =
-    state.viewMode !== prevState.viewMode ||
-    state.binding !== prevState.binding ||
-    state.autoSpreadCover !== prevState.autoSpreadCover;
+function syncMediaFromExternalStores() {
+  const layout = useLayoutStore.getState();
+  const settings = useSettingsStore.getState();
+  const sortChanged = layout.fileListSortBy !== prevSortBy || layout.fileListSortOrder !== prevSortOrder;
+  const viewChanged = settings.viewMode !== prevViewMode || settings.binding !== prevBinding || settings.autoSpreadCover !== prevAutoSpreadCover;
+  prevSortBy = layout.fileListSortBy; prevSortOrder = layout.fileListSortOrder;
+  prevViewMode = settings.viewMode; prevBinding = settings.binding; prevAutoSpreadCover = settings.autoSpreadCover;
 
-  if (needsSync) {
-    const store = useMediaStore.getState();
-    if (store.mediaType === 'image' && store.selectedPath) {
-      const visible = store.getVisibleEntries();
-      const nextPaths = visible.map(e => e.path) as AnyPath[];
-      useMediaStore.setState({
-        selectedPaths: nextPaths,
-        selectedPathsSet: new Set(nextPaths.map(p => normalizePath(p))),
-      });
-    }
+  if (!sortChanged && !viewChanged) return;
+  const store = useMediaStore.getState();
+  if (store.imageEntries.length === 0) return;
+
+  const updates: Partial<ReturnType<typeof useMediaStore.getState>> = {};
+  if (sortChanged) {
+    updates.imageEntries = getSortedEntries(store.imageEntries);
   }
-});
+  if (viewChanged && store.mediaType === 'image' && store.selectedPath) {
+    const visible = store.getVisibleEntries();
+    const nextPaths = visible.map(e => e.path) as AnyPath[];
+    updates.selectedPaths = nextPaths;
+    updates.selectedPathsSet = new Set(nextPaths.map(p => normalizePath(p)));
+  }
+  useMediaStore.setState(updates);
+}
+useLayoutStore.subscribe(syncMediaFromExternalStores);
+useSettingsStore.subscribe(syncMediaFromExternalStores);
 
 // --- Helper functions for loadMedia ---
 
@@ -341,12 +344,26 @@ async function loadImages(
       selectedPaths: nextPaths,
       selectedPathsSet: new Set(nextPaths.map(p => normalizePath(p))),
     });
-    // Ensure dimensions are tracked (non-blocking)
     urls.forEach((url, i) => cacheStore.ensureImageDimension(visiblePaths[i], url));
     return;
   }
 
-  // Slow path: get tra:// URLs, decode for browser cache, display
+  // Partial fast path: show cached images immediately, fetch missing ones in background
+  const hasSomeCached = cachedUrls.some(Boolean);
+  if (hasSomeCached && isCurrent()) {
+    const partialUrls = cachedUrls.map((url, i) => url || constructMediaUrl(visiblePaths[i]));
+    const nextPaths = visiblePaths as AnyPath[];
+    useMediaStore.setState({
+      mediaBlobUrl: partialUrls[0],
+      mediaBlobUrls: partialUrls,
+      mediaType: 'image',
+      selectedPaths: nextPaths,
+      selectedPathsSet: new Set(nextPaths.map(p => normalizePath(p))),
+    });
+    partialUrls.forEach((url, i) => cacheStore.ensureImageDimension(visiblePaths[i], url));
+  }
+
+  // Slow path: get tra:// URLs for any missing, decode for browser cache, display
   const res = await MediaAPI.getMediaUrls(visiblePaths as string[], true);
   if (!isCurrent()) return;
 
@@ -356,10 +373,7 @@ async function loadImages(
   }
   const urls = res.data;
 
-  // Cache URLs for fast path next time
   urls.forEach((url, i) => { if (url) cacheStore.setMediaUrl(visiblePaths[i], url); });
-
-  // Trigger decode for browser cache but don't block display
   urls.forEach(url => { if (url) MediaLoader.decodeImage(url); });
 
   const nextPaths = visiblePaths as AnyPath[];

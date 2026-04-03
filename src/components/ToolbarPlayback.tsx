@@ -1,19 +1,26 @@
+import { memo } from 'react';
 import { Repeat } from 'lucide-react';
 import { useMediaStore } from '../stores/mediaStore';
 import { useMediaPlayerStore } from '../stores/mediaPlayerStore';
 import { useSettingsStore } from '../stores/settingsStore';
+import { useShallow } from 'zustand/react/shallow';
 import styles from './ViewerToolbar.module.css';
 import { useTranslation } from '../i18n';
 
-export function ToolbarPlayback() {
+export const ToolbarPlayback = memo(function ToolbarPlayback() {
     const { t } = useTranslation();
     const mediaType = useMediaStore((s) => s.mediaType);
-    const loopEnabled = useMediaPlayerStore((s) => s.loopEnabled);
-    const toggleLoop = useMediaPlayerStore((s) => s.toggleLoop);
-    const playbackRate = useMediaPlayerStore((s) => s.playbackRate);
-    const setPlaybackRate = useMediaPlayerStore((s) => s.setPlaybackRate);
-    const autoPlay = useSettingsStore((s) => s.autoPlay);
-    const setAutoPlay = useSettingsStore((s) => s.setAutoPlay);
+    const { loopEnabled, toggleLoop, playbackRate, setPlaybackRate } = useMediaPlayerStore(
+        useShallow((s) => ({
+            loopEnabled: s.loopEnabled,
+            toggleLoop: s.toggleLoop,
+            playbackRate: s.playbackRate,
+            setPlaybackRate: s.setPlaybackRate,
+        }))
+    );
+    const { autoPlay, setAutoPlay } = useSettingsStore(
+        useShallow((s) => ({ autoPlay: s.autoPlay, setAutoPlay: s.setAutoPlay }))
+    );
 
     const SPEED_OPTIONS = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
 
@@ -59,4 +66,4 @@ export function ToolbarPlayback() {
             </div>
         </>
     );
-}
+});

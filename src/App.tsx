@@ -11,9 +11,13 @@ import { lazy, Suspense } from 'react';
 const HoverPreview = lazy(() => import('./components/HoverPreview').then((m) => ({ default: m.HoverPreview })));
 
 function HoverPreviewLazyWrapper() {
-  const hoveredPath = useLayoutStore((s) => s.hoveredPath);
   const showHoverPreview = useLayoutStore((s) => s.showHoverPreview);
-  if (!hoveredPath || !showHoverPreview) return null;
+  if (!showHoverPreview) return null;
+  return <HoverPreviewInner />;
+}
+function HoverPreviewInner() {
+  const hoveredPath = useLayoutStore((s) => s.hoveredPath);
+  if (!hoveredPath) return null;
   return (
     <Suspense fallback={null}>
       <HoverPreview />

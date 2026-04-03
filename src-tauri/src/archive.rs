@@ -431,11 +431,12 @@ fn get_provider(path: &str) -> Result<Box<dyn ArchiveProvider + '_>> {
     }
 }
 
-pub fn get_archive_entries<R: tauri::Runtime>(
+/// Returns (entries, was_cached). `was_cached = true` means entries came from DB cache (fast).
+pub fn get_archive_entries_with_cache_info<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     path_str: &str,
     cache: &ArchiveCache,
-) -> Result<Vec<ArchiveEntry>> {
+) -> Result<(Vec<ArchiveEntry>, bool)> {
     let path = Path::new(path_str);
     let mtime = path
         .metadata()?
@@ -450,7 +451,7 @@ pub fn get_archive_entries<R: tauri::Runtime>(
     if let Ok(Some((json, cached_mtime))) = crate::db::get_cached_archive_entries(&conn, path_str) {
         if cached_mtime == mtime {
             if let Ok(entries) = serde_json::from_str::<Vec<ArchiveEntry>>(&json) {
-                return Ok(entries);
+                return Ok((entries, true));
             }
         }
     }
@@ -459,7 +460,15 @@ pub fn get_archive_entries<R: tauri::Runtime>(
     if let Ok(json) = serde_json::to_string(&entries) {
         let _ = crate::db::set_cached_archive_entries(&conn, path_str, &json, mtime);
     }
-    Ok(entries)
+    Ok((entries, false))
+}
+
+pub fn get_archive_entries<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    path_str: &str,
+    cache: &ArchiveCache,
+) -> Result<Vec<ArchiveEntry>> {
+    Ok(get_archive_entries_with_cache_info(app, path_str, cache)?.0)
 }
 
 pub fn get_entry_size<R: tauri::Runtime>(

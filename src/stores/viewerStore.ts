@@ -6,7 +6,8 @@ import { useFavoriteStore } from './favoriteStore';
 import { useBookshelfStore } from './bookshelfStore';
 import { PersistenceAPI, FileSystemAPI } from '../services/api';
 import { VIEWER_KEY, isMediaEntry, normalizePath, ensureOpenedPath, getParentPath } from './viewerStore.utils';
-import { toAnyPath } from '../types/paths';
+import { toAnyPath, AnyPath } from '../types/paths';
+import { listen } from '@tauri-apps/api/event';
 
 /**
  * Persistence & Side-effects Coordination
@@ -162,11 +163,12 @@ function initStoreSubscriptions() {
 
   // Directory load result -> Sync tree & media stores
   let lastSyncedLoadId = -1;
+  let mediaSyncTimer: ReturnType<typeof setTimeout> | null = null;
   useNavigationStore.subscribe((state, prevState) => {
     if (state.entries !== prevState.entries && state.currentPath) {
-      const { entries, currentPath } = state;
-      const pathChanged = state.currentLoadId !== lastSyncedLoadId;
-      lastSyncedLoadId = state.currentLoadId;
+      const { entries, currentPath, currentLoadId } = state;
+      const pathChanged = currentLoadId !== lastSyncedLoadId;
+      lastSyncedLoadId = currentLoadId;
 
       // Sync Tree: only on path change or full reload (not on removeEntry)
       if (pathChanged) {
@@ -180,14 +182,24 @@ function initStoreSubscriptions() {
         }
       }
 
+      // Cancel pending media sync from previous load (rapid switching)
+      if (mediaSyncTimer) { clearTimeout(mediaSyncTimer); mediaSyncTimer = null; }
+
       // Sync Media
       const mediaEntries = entries.filter(isMediaEntry);
       const mediaStore = useMediaStore.getState();
 
       if (mediaEntries.length > 0 && (pathChanged || mediaStore.imageEntries.length === 0)) {
-        mediaStore.setImageEntries(mediaEntries);
-        const newSelected = useMediaStore.getState().selectedPath;
-        if (newSelected) mediaStore.loadMedia(newSelected);
+        const loadId = currentLoadId;
+        // Use requestAnimationFrame to batch with pending renders, then sync media
+        mediaSyncTimer = setTimeout(() => {
+          mediaSyncTimer = null;
+          // Abort if a newer load has started
+          if (useNavigationStore.getState().currentLoadId !== loadId) return;
+          mediaStore.setImageEntries(mediaEntries);
+          const newSelected = useMediaStore.getState().selectedPath;
+          if (newSelected) mediaStore.loadMedia(newSelected);
+        }, 0);
       } else if (mediaEntries.length === 0) {
         useMediaStore.setState(
           state.isLoading
@@ -199,6 +211,25 @@ function initStoreSubscriptions() {
         );
       }
     }
+  });
+
+  // Listen for streaming archive entries (remaining batch from Rust)
+  listen<{ path: string; entries: any[] }>('archive:entries:remaining', (event) => {
+    const { path, entries: remaining } = event.payload;
+    const nav = useNavigationStore.getState();
+    const normPath = normalizePath(path);
+    const currentNorm = normalizePath(nav.currentPath);
+    if (normPath !== currentNorm) return;
+    const newEntries = remaining.map((e: any) => ({
+      ...e,
+      path: normalizePath(e.path) as AnyPath,
+      isDirectory: e.is_dir ?? e.isDirectory ?? false,
+      isArchive: e.is_archive ?? e.isArchive ?? false,
+    }));
+    const merged = [...nav.entries, ...newEntries];
+    // Increment currentLoadId so the subscriber treats this as a path change and re-syncs media
+    const nextLoadId = nav.currentLoadId + 1;
+    useNavigationStore.setState({ entries: merged, currentLoadId: nextLoadId });
   });
 
   // Flush debounced save on app close to prevent data loss

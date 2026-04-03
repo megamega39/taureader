@@ -137,27 +137,21 @@ export class PrefetchService {
       }
     };
 
-    const scheduleBatchIdle = (entries: DirectoryEntry[], delayMs: number) => {
-      if (entries.length === 0) return;
-      for (let i = 0; i < entries.length; i += 5) {
-        const batch = entries.slice(i, i + 5);
-        const wait = delayMs + i * 80;
-        const timerId = setTimeout(() => {
-          if (typeof requestIdleCallback === 'function') {
-            const idleId = requestIdleCallback(() => loadBatch(batch), { timeout: 2000 });
-            PrefetchService.pendingIdleCallbacks.push(idleId);
-          } else {
-            loadBatch(batch);
-          }
-        }, wait);
-        PrefetchService.pendingTimers.push(timerId);
-      }
-    };
-
     // 高優先: 即時開始（0ms遅延）
     scheduleBatch(highPriority, 0);
-    // 低優先: 高優先完了後に開始
-    scheduleBatchIdle(lowPriority, highPriority.length * 40);
+    // 低優先: requestIdleCallbackで直接スケジュール（二重ラップ排除）
+    if (lowPriority.length > 0) {
+      for (let i = 0; i < lowPriority.length; i += 5) {
+        const batch = lowPriority.slice(i, i + 5);
+        if (typeof requestIdleCallback === 'function') {
+          const idleId = requestIdleCallback(() => loadBatch(batch), { timeout: 3000 });
+          PrefetchService.pendingIdleCallbacks.push(idleId);
+        } else {
+          const timerId = setTimeout(() => loadBatch(batch), 200 + i * 80);
+          PrefetchService.pendingTimers.push(timerId);
+        }
+      }
+    }
 
     // Rust側の事前抽出は少し遅延（表示中のfetchと競合しないように）
     const allPrefetch = [...highPriority, ...lowPriority];

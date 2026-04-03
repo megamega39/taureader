@@ -38,28 +38,45 @@ export const BookshelfPanel = memo(function BookshelfPanel() {
   const pendingPath = useNavigationStore((s) => s.pendingPath);
   const currentPath = pendingPath ?? rawCurrentPath;
 
-  // Pre-build path→id lookup map (rebuilt only when nodes change)
-  const pathToIdMap = useMemo(() => {
-    const map = new Map<string, string>();
-    const walk = (list: BookshelfNode[]) => {
+  // Pre-build path→id lookup map + id→parent chain (rebuilt only when nodes change)
+  const { pathToIdMap, parentChainMap } = useMemo(() => {
+    const pathMap = new Map<string, string>();
+    const chainMap = new Map<string, string[]>(); // id → ancestor category ids
+    const walk = (list: BookshelfNode[], ancestors: string[]) => {
       for (const n of list) {
-        if (n.type === 'item') map.set(normalizePath(n.path).toLowerCase(), n.id);
-        else if (n.type === 'category') walk(n.children);
+        if (n.type === 'item') {
+          pathMap.set(normalizePath(n.path).toLowerCase(), n.id);
+          chainMap.set(n.id, ancestors);
+        } else if (n.type === 'category') {
+          chainMap.set(n.id, ancestors);
+          walk(n.children, [...ancestors, n.id]);
+        }
       }
     };
-    walk(nodes);
-    return map;
+    walk(nodes, []);
+    return { pathToIdMap: pathMap, parentChainMap: chainMap };
   }, [nodes]);
 
-  // Sync selectedId with currentPath (only on actual navigation, not pendingPath)
+  // Sync selectedId with currentPath and auto-expand parent categories
   useEffect(() => {
     if (!rawCurrentPath) return;
     const normCur = normalizePath(String(rawCurrentPath)).replace(/!$/, '').toLowerCase();
     const matchId = pathToIdMap.get(normCur) ?? null;
     if (matchId && matchId !== selectedId) {
       setSelectedId(matchId);
+      // Auto-expand parent categories so the item is visible
+      const ancestors = parentChainMap.get(matchId);
+      if (ancestors && ancestors.length > 0) {
+        const current = useBookshelfStore.getState().expandedIds;
+        const missing = ancestors.filter(id => !current.has(id));
+        if (missing.length > 0) {
+          const next = new Set(current);
+          for (const id of missing) next.add(id);
+          useBookshelfStore.getState().setExpandedIds(next);
+        }
+      }
     }
-  }, [rawCurrentPath, pathToIdMap, selectedId, setSelectedId]);
+  }, [rawCurrentPath, pathToIdMap, parentChainMap, selectedId, setSelectedId]);
 
   // Auto-scroll to keep highlighted item visible (lightweight, no re-render)
   useEffect(() => {

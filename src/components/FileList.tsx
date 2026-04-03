@@ -20,7 +20,7 @@ import { useTranslation } from '../i18n';
 import { useShallow } from 'zustand/react/shallow';
 import { FileGridView } from './FileGridView';
 
-export function FileList() {
+export const FileList = memo(function FileList() {
   const { t } = useTranslation();
 
   const { entries, error, isLoading, loadDirectory, currentPath, goBack } = useNavigationStore(
@@ -589,7 +589,7 @@ export function FileList() {
         ))}
     </div>
   );
-}
+});
 const FileListItem = memo(({
   virtualItem,
   entry,

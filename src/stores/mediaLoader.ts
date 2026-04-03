@@ -3,8 +3,38 @@ import { MediaAPI } from '../services/api';
 import { isImagePath } from './viewerStore.utils';
 
 export class MediaLoader {
-  private static decodingCount = 0;
   private static MAX_DECODE = 8;
+  private static decodeQueue: (() => Promise<void>)[] = [];
+  private static activeDecodes = 0;
+  private static draining = false;
+
+  private static drainQueue() {
+    if (this.draining) return;
+    this.draining = true;
+    while (this.decodeQueue.length > 0 && this.activeDecodes < this.MAX_DECODE) {
+      const task = this.decodeQueue.shift()!;
+      this.activeDecodes++;
+      task().finally(() => {
+        this.activeDecodes--;
+        this.drainQueue();
+      });
+    }
+    this.draining = false;
+  }
+
+  private static enqueueDecode(url: string): Promise<void> {
+    return new Promise<void>((resolve) => {
+      this.decodeQueue.push(async () => {
+        try {
+          const img = new Image();
+          img.src = url;
+          await img.decode();
+        } catch { /* ignore */ }
+        resolve();
+      });
+      this.drainQueue();
+    });
+  }
 
   /**
    * Preload a batch of images by triggering browser cache warm-up via img.decode().
@@ -27,22 +57,20 @@ export class MediaLoader {
       if (isCancelled() || !res.ok) return;
       const urls = res.data;
 
+      // Notify URL + dimension callbacks immediately
       for (let i = 0; i < urls.length; i++) {
         if (isCancelled()) break;
         const url = urls[i];
         if (!url) continue;
         onUrlFetched(paths[i], url);
         onDimensionEnsured(paths[i], url);
-
-        if (this.decodingCount >= this.MAX_DECODE) continue;
-        this.decodingCount++;
-        try {
-          const img = new Image();
-          img.src = url;
-          await img.decode();
-        } catch { /* ignore */ }
-        finally { this.decodingCount--; }
       }
+
+      // Decode in parallel with proper queuing (no silent skips)
+      const decodePromises = urls
+        .filter((url): url is string => !!url && !isCancelled())
+        .map(url => this.enqueueDecode(url));
+      await Promise.allSettled(decodePromises);
     } catch (e) {
       console.warn('[MediaLoader] Preload failed:', e);
     }

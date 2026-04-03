@@ -19,7 +19,11 @@
       "Bash(grep -rl \"language: ''''Language?''''\" src/i18n/)",
       "Bash(while read:*)",
       "Bash(do sed:*)",
-      "Bash(grep \"language:\" src/i18n/*.ts)"
+      "Bash(grep \"language:\" src/i18n/*.ts)",
+      "Bash(grep -n \"folder-context-menu\\\\b\" src/styles/*.css src/index.css src/App.css)",
+      "Bash(grep -rn \"folder-context-menu\" src/styles/ src/*.css)",
+      "Bash(node -e ':*)",
+      "Bash(grep -v \"//\")"
     ]
   }
 }

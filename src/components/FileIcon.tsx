@@ -4,8 +4,18 @@ import { FileSystemAPI } from '../services/api';
 import classicFolder from '../assets/icons/classic-folder.svg?url';
 import classicArchive from '../assets/icons/classic-archive.svg?url';
 
+const MAX_ICON_CACHE = 500;
 const iconCache = new Map<string, string>();
 const pendingRequests = new Map<string, Promise<string | null>>();
+
+function iconCacheSet(key: string, value: string) {
+  iconCache.delete(key); // move to end (most recent)
+  iconCache.set(key, value);
+  if (iconCache.size > MAX_ICON_CACHE) {
+    const oldest = iconCache.keys().next().value!;
+    iconCache.delete(oldest);
+  }
+}
 
 function getCacheKey(absPath: string, size: 16 | 20): string {
   return `${absPath.toLowerCase().replace(/\//g, '\\')}@${size}`;
@@ -63,7 +73,7 @@ export const FileIcon = React.memo(function FileIcon({
       // Only promote to fullKey when logicalKey is path-specific (uniqueIcon=true),
       // otherwise a generic 'dir:__default__' icon would contaminate the fullKey
       // and prevent uniqueIcon=true from fetching the correct icon later.
-      if (logicalKey === fullKey) iconCache.set(fullKey, logicalCached);
+      if (logicalKey === fullKey) iconCacheSet(fullKey, logicalCached);
       setDataUrl(logicalCached);
       return;
     }
@@ -77,7 +87,7 @@ export const FileIcon = React.memo(function FileIcon({
         .getFileIcon(path, isDirectory)
         .then((res) => {
           if (res.ok && res.data) {
-            iconCache.set(logicalKey, res.data);
+            iconCacheSet(logicalKey, res.data);
             return res.data;
           }
           return null;
@@ -89,7 +99,7 @@ export const FileIcon = React.memo(function FileIcon({
 
     request.then((result) => {
       if (!cancelled && result) {
-        if (logicalKey === fullKey) iconCache.set(fullKey, result);
+        if (logicalKey === fullKey) iconCacheSet(fullKey, result);
         setDataUrl(result);
       }
     });

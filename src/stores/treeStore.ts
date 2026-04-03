@@ -72,6 +72,7 @@ export const useTreeStore = create<TreeState>((set, get) => ({
     for (const [key, children] of Object.entries(treeChildren)) {
       if (needsMeta && children.length > 0 && children[0][treeSortBy] === undefined) {
         staleKeys.push(key);
+        sorted[key] = children; // preserve stale entries until refetch
       } else {
         sorted[key] = sortTreeChildren([...children]);
       }

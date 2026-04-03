@@ -41,12 +41,12 @@ export const useMediaCacheStore = create<MediaCacheState>((set, get) => ({
   ensureImageDimension: (path: string, url: string) => {
     if (get().imageDimensions[path]) return;
     const img = new Image();
+    const cleanup = () => { img.onload = null; img.onerror = null; img.src = ''; };
     img.onload = () => {
       get().setImageDimensions(path, { w: img.naturalWidth, h: img.naturalHeight });
+      cleanup();
     };
-    img.onerror = () => {
-      // Silently ignore decode failures (broken/unsupported images)
-    };
+    img.onerror = () => { cleanup(); };
     img.src = url;
   },
 

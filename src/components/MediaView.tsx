@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, memo, useRef } from 'react';
+import { useEffect, useLayoutEffect, memo, useRef, useMemo } from 'react';
 import { useAppStore } from '../stores/appStore';
 import { useNavigationStore } from '../stores/navigationStore';
 import { useMediaStore } from '../stores/mediaStore';
@@ -70,6 +70,7 @@ export const MediaView = memo(() => {
   const rawSrcs = mediaBlobUrls.length > 0 ? mediaBlobUrls : mediaBlobUrl ? [mediaBlobUrl] : [];
   const imagePaths = selectedPaths.length > 0 ? selectedPaths : [selectedPath ?? ''];
   const imageSrcs = rawSrcs.slice(0, imagePaths.length);
+  const imageSrcsKey = useMemo(() => imageSrcs.join(','), [imageSrcs]);
 
   const containerRef = useRef<HTMLDivElement>(null!);
   const prevZoomRef = useRef(1);
@@ -146,7 +147,7 @@ export const MediaView = memo(() => {
       if (my > 0) el.scrollTop = getCenterScroll(my);
     }, 150);
     return () => clearTimeout(t);
-  }, [mediaType, zoomLevel, imageSrcs.join(',')]);
+  }, [mediaType, zoomLevel, imageSrcsKey]);
 
   // ズーム1のときもprevZoomRefを同期（100%→拡大時の中央化のため）
   useLayoutEffect(() => {

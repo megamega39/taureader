@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { startTransition } from 'react';
 import { FileSystemAPI, HistoryAPI } from '../services/api';
 import { DirectoryEntry, HistoryEntry } from '../types';
 import { normalizePath, getParentPath, isArchiveOpened, isArchivePath, ensureOpenedPath, splitArchivePath, isVideoPath, isAudioPath } from './viewerStore.utils';
@@ -365,6 +366,8 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
   },
 
   loadDirectory: async (path, opts = {}) => {
+    // Cancel any pending deferred load from keyboard navigation
+    if (folderLoadTimer) { clearTimeout(folderLoadTimer); folderLoadTimer = null; }
     const { pushHistory = true, skipReveal = false } = opts;
     const appStore = useAppStore.getState();
     const { currentLoadId } = get();
@@ -430,8 +433,10 @@ export const useNavigationStore = create<NavigationState>((set, get) => ({
         ...e,
         path: normalizePath(e.path) as AnyPath
       }));
-      set({ entries, isLoading: false, error: null });
-      if (!skipReveal) useTreeStore.getState().revealPath(resolvedPath);
+      startTransition(() => {
+        set({ entries, isLoading: false, error: null });
+      });
+      if (!skipReveal && !pendingFolderTarget) useTreeStore.getState().revealPath(resolvedPath);
     } catch (err) {
       if (get().currentLoadId !== loadId) return;
       set({ entries: [], isLoading: false, error: err instanceof Error ? err.message : String(err) });

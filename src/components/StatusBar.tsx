@@ -47,22 +47,23 @@ export const StatusBar = memo(() => {
   const totalFolders = entries.filter(e => e.isDirectory).length;
   const totalMediaFiles = imageEntries.length;
 
+  // Build index map once per entries change (O(n)), then O(1) lookups
+  const entryByPath = useMemo(() => {
+    const map = new Map<string, typeof entries[0]>();
+    for (const e of entries) map.set(normalizePath(e.path), e);
+    return map;
+  }, [entries]);
+
   // Calculate multi-selection stats
   const selectionStats = useMemo(() => {
     if (selectedPaths.length <= 1) return null;
     let totalSize = 0;
-    selectedPaths.forEach(path => {
-      const norm = normalizePath(path);
-      const e = entries.find(x => normalizePath(x.path) === norm);
-      if (e && e.size != null && e.size > 0) {
-        totalSize += e.size;
-      }
-    });
-    return {
-      count: selectedPaths.length,
-      size: totalSize
-    };
-  }, [selectedPaths, entries]);
+    for (const path of selectedPaths) {
+      const e = entryByPath.get(normalizePath(path));
+      if (e && e.size != null && e.size > 0) totalSize += e.size;
+    }
+    return { count: selectedPaths.length, size: totalSize };
+  }, [selectedPaths, entryByPath]);
 
   return (
     <div className={styles.statusBar}>

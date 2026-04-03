@@ -82,16 +82,21 @@ export function useThumbnailPrefetch(
       for (const id of batchTimersRef.current) clearTimeout(id);
       batchTimersRef.current = [];
 
-      for (let i = 0; i < toPrefetch.length; i++) {
-        const e = toPrefetch[i];
-        prefetchedRef.current.add(e.path);
-        const url = constructMediaUrl(e.path, true);
+      // Batch: create images in groups of 5 with delay between groups
+      const BATCH_SIZE = 5;
+      for (let g = 0; g < toPrefetch.length; g += BATCH_SIZE) {
+        const group = toPrefetch.slice(g, g + BATCH_SIZE);
         const timerId = setTimeout(() => {
-          const img = new Image();
-          img.src = url;
-        }, i * BATCH_DELAY_MS);
+          for (const e of group) {
+            prefetchedRef.current.add(e.path);
+            const img = new Image();
+            img.src = constructMediaUrl(e.path, true);
+          }
+        }, (g / BATCH_SIZE) * BATCH_DELAY_MS * BATCH_SIZE);
         batchTimersRef.current.push(timerId);
       }
+      // Mark all as prefetched upfront to avoid re-scheduling
+      for (const e of toPrefetch) prefetchedRef.current.add(e.path);
     };
 
     const schedulePrefetch = () => {

@@ -71,10 +71,12 @@ export function FolderTree() {
   const flatNodes = useMemo(() => {
     const nodes: FlatNode[] = [];
 
+    // Cache toLowerCase results to avoid repeated string allocation
+    const lowerCache = new Map<string, string>();
+    const toLower = (s: string) => { let v = lowerCache.get(s); if (v === undefined) { v = s.toLowerCase(); lowerCache.set(s, v); } return v; };
+
     const addNodes = (parentPath: string, depth: number, prefix: string) => {
-      const normParent = normalizePath(parentPath);
-      // Consistent lookup: if it's an archive but not marked as 'opened' (!), normalize it to the opened state for lookup
-      const lookupPath = isArchivePath(normParent) && !isArchiveOpened(normParent) ? normalizePath(normParent + '!') : normParent;
+      const lookupPath = isArchivePath(parentPath) && !isArchiveOpened(parentPath) ? normalizePath(parentPath + '!') : parentPath;
       const children = treeChildren[lookupPath];
       if (!children) return;
 
@@ -89,7 +91,7 @@ export function FolderTree() {
           id: nodeKey,
           name: child.name,
           path: normPath,
-          pathLower: normPath.toLowerCase(),
+          pathLower: toLower(normPath),
           depth,
           isDirectory: child.isDirectory,
           isArchive: isArch,
@@ -292,8 +294,9 @@ export function FolderTree() {
     if (!showBookshelfPanel && !showHistoryPanel) {
       lastProcessedSession.current = -1;
       lastAttemptedAncestor.current = null;
-      if (currentPath) {
-        useTreeStore.getState().revealPath(normalizePath(currentPath));
+      const cp = useNavigationStore.getState().currentPath;
+      if (cp) {
+        useTreeStore.getState().revealPath(normalizePath(cp));
       }
     }
   }, [showBookshelfPanel, showHistoryPanel]);
